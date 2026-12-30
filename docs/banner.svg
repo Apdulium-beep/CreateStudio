@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="430" viewBox="0 0 1280 430" fill="none">
+  <title>Create Studio — мастерская механизмов</title>
+  <desc>Графитовая панель с латунными деталями и изометрической конструкцией. Редактор механизмов Minecraft и Create.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="430" gradientUnits="userSpaceOnUse"><stop stop-color="#302e2b"/><stop offset="1" stop-color="#191b1e"/></linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="80" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#f5d495"/><stop offset="1" stop-color="#a5773b"/></linearGradient>
+    <linearGradient id="fade" x1="680" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#d9b479" stop-opacity="0"/><stop offset="1" stop-color="#d9b479" stop-opacity=".14"/></linearGradient>
+    <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse" patternTransform="translate(765 35) rotate(30) skewX(-30)"><path d="M42 0H0V42" stroke="#d7b884" stroke-opacity=".09"/></pattern>
+    <g id="bolt"><circle r="4" fill="#49453d" stroke="#b49565" stroke-opacity=".55"/><path d="M-1.6 1.6L1.6-1.6" stroke="#d8ba87" stroke-opacity=".6"/></g>
+    <g id="cube"><path d="M0-38L66 0 0 38-66 0Z" fill="#caa874" stroke="#edce9b" stroke-width="2"/><path d="M-66 0L0 38V112L-66 74Z" fill="#6c5840" stroke="#c5a372" stroke-width="2"/><path d="M0 38L66 0V74L0 112Z" fill="#8b704c" stroke="#dfbd85" stroke-width="2"/><path d="M-52 15L-12 38V88L-52 65Z" fill="#393b3b" stroke="#bb9a68" stroke-width="3"/><path d="M12 38L52 15V65L12 88Z" fill="#434442" stroke="#cfac77" stroke-width="3"/><path d="M0-24L43 0 0 25-43 0Z" fill="#494943" stroke="#e8c78b" stroke-width="3"/></g>
+  </defs>
+  <rect x="1" y="1" width="1278" height="428" rx="18" fill="url(#bg)" stroke="#6e5d43" stroke-width="2"/>
+  <rect x="690" y="16" width="574" height="398" rx="12" fill="url(#grid)"/>
+  <rect x="690" y="16" width="574" height="398" rx="12" fill="url(#fade)"/>
+  <path d="M36 58H64M50 44V72M1216 358H1244M1230 344V372" stroke="#c8a265" stroke-opacity=".45"/>
+  <use href="#bolt" x="22" y="22"/><use href="#bolt" x="1258" y="22"/><use href="#bolt" x="22" y="408"/><use href="#bolt" x="1258" y="408"/>
+  <g transform="translate(88 98)">
+    <path d="M-10-37H10L14-27 25-31 39-17 33-7 43-3V17L31 21 33 32 19 46 8 40 4 50H-16L-20 38-31 41-45 27-39 16-49 12V-8L-37-12-40-23-26-37-15-31Z" transform="translate(2 -5) scale(.8)" fill="url(#brass)"/>
+    <circle r="24" fill="#262728" stroke="#ead1a2" stroke-width="2"/>
+    <path d="M0-17L17-7 0 3-17-7Z" fill="#efd4a1"/><path d="M-17-3L-2 6V23L-17 14Z" fill="#ac814b"/><path d="M2 6L17-3V14L2 23Z" fill="#d5ae70"/>
+  </g>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <text x="150" y="95" font-size="13" font-weight="600" letter-spacing="3.5" fill="#d5b57f">ИНЖЕНЕРНАЯ МАСТЕРСКАЯ</text>
+    <text x="150" y="120" font-size="12" letter-spacing="2" fill="#8d8b83">MINECRAFT / CREATE</text>
+    <text x="58" y="214" font-size="82" font-weight="700" letter-spacing="-3" fill="#f3e8d4">Create <tspan fill="#d8b078">Studio</tspan></text>
+    <text x="62" y="258" font-size="23" fill="#c4c0b7">От идеи — к работающему механизму.</text>
+    <path d="M62 296H574" stroke="#8f734d" stroke-opacity=".55"/>
+    <g font-size="12" font-weight="600" letter-spacing="2.2" fill="#c7af86">
+      <text x="62" y="333">ПРОЕКТИРУЙ</text><circle cx="208" cy="328" r="2" fill="#b08650"/>
+      <text x="232" y="333">ПРОВЕРЯЙ</text><circle cx="364" cy="328" r="2" fill="#b08650"/>
+      <text x="388" y="333">СОБИРАЙ В ИГРЕ</text>
+    </g>
+    <text x="62" y="382" font-size="11" letter-spacing="2.5" fill="#84847d">3D EDITOR</text><text x="198" y="382" font-size="11" letter-spacing="2.5" fill="#84847d">JAR IMPORT</text><text x="354" y="382" font-size="11" letter-spacing="2.5" fill="#84847d">.NBT EXPORT</text>
+  </g>
+  <g stroke-linejoin="round">
+    <path d="M724 292L977 146 1198 274 945 420Z" fill="#181a1b" fill-opacity=".55"/>
+    <path d="M747 282L973 152 1172 267 946 397Z" fill="#393a35" stroke="#9b835e" stroke-width="2"/>
+    <path d="M747 282V301L946 416V397Z" fill="#2a2c2a" stroke="#7c6a4e"/>
+    <path d="M946 397V416L1172 286V267Z" fill="#252825" stroke="#7c6a4e"/>
+    <path d="M770 282L973 165 1148 267 946 383Z" stroke="#9f8c69" stroke-opacity=".35"/>
+    <path d="M785 284L1013 152M824 307L1053 175M864 330L1093 198M904 353L1133 221M832 243L1028 356M879 216L1075 329M926 189L1122 302" stroke="#c3a97b" stroke-opacity=".16"/>
+    <g transform="translate(947 133)"><use href="#cube"/></g>
+    <g transform="translate(1062 198) scale(.72)"><use href="#cube"/></g>
+    <path d="M829 268L1013 162 1061 190 877 296Z" fill="#232728" stroke="#bba06d" stroke-width="3"/>
+    <path d="M829 268V282L877 310V296Z" fill="#49473b" stroke="#a88b5d"/>
+    <path d="M877 296V310L1061 204V190Z" fill="#3b3e39" stroke="#a88b5d"/>
+    <path d="M848 268L1025 166M866 279L1044 177" stroke="#8e8d75" stroke-width="2" stroke-dasharray="7 6"/>
+    <g transform="translate(816 240)">
+      <ellipse rx="44" ry="25" fill="#262c2b" stroke="#b89660" stroke-width="3"/>
+      <path d="M-38-11L-28-21-19-18-9-24 0-19 10-24 20-17 30-20 39-10 33-4 42 3 35 13 24 11 15 20 5 17-5 23-15 17-25 20-35 10-31 3-42-3Z" fill="#c59c5e" stroke="#f1cb88" stroke-width="2"/>
+      <ellipse rx="15" ry="9" fill="#313735" stroke="#edcb8c" stroke-width="3"/>
+    </g>
+    <path d="M1016 112V60M1016 60L1009 74M1016 60L1023 74" stroke="#b2be87" stroke-width="2"/>
+    <path d="M1016 112L1075 146M1075 146L1060 144M1075 146L1067 133" stroke="#d49a79" stroke-width="2"/>
+    <path d="M1016 112L967 140M967 140L975 127M967 140L982 139" stroke="#8aa9b9" stroke-width="2"/>
+    <circle cx="1016" cy="112" r="34" stroke="#d4b37b" stroke-opacity=".38" stroke-dasharray="3 5"/>
+  </g>
+</svg>

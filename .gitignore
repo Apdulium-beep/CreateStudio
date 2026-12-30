@@ -1,0 +1,10 @@
+node_modules/
+assets/local-assets.js
+*.log
+dist/
+.build/
+validation/
+renderer.bundle.js
+*.zip
+*.nbt
+*.createstudio.json

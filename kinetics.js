@@ -15,6 +15,7 @@ export function kineticInfo(block,definition={}){
   else if(/(?:^|_)(?:mechanical_mixer|mixer)$/.test(name)){type='mixer';axis='y';size=1;}
   else if(/(?:^|_)encased_fan$/.test(name)){type='fan';axis=faceAxis;}
   else if(/(?:^|_)mechanical_drill$/.test(name)){type='drill';axis=faceAxis;}
+  else if(name==='mechanical_saw'){type='saw';axis=faceAxis==='y'?((state.axis_along_first_coordinate??state.axis_along_first)==='true'?'x':'z'):faceAxis;}
   else if(/(?:^|_)deployer$/.test(name)){type='deployer';axis=faceAxis==='x'?((state.axis_along_first_coordinate??state.axis_along_first)==='true'?'y':'z'):faceAxis==='y'?((state.axis_along_first_coordinate??state.axis_along_first)==='true'?'x':'z'):((state.axis_along_first_coordinate??state.axis_along_first)==='true'?'x':'y');}
   else if(/(?:^|_)gearbox$/.test(name)){type='gearbox';}
   else if(/(?:^|_)clutch$/.test(name)){type='clutch';}
@@ -22,7 +23,7 @@ export function kineticInfo(block,definition={}){
   else if(id==='create:belt'){type='belt';axis=block.settings?.belt?.axis||(state.slope==='sideways'?'y':['east','west'].includes(facing)?'z':'x');}
   else return null;
   const ports=[-1,1];if(type==='motor')ports.splice(0,2,face[axes.indexOf(axis)]);
-  if(type==='mixer')ports.length=0;if(type==='fan'||type==='drill')ports.splice(0,2,-face[axes.indexOf(axis)]);
+  if(type==='mixer')ports.length=0;if(type==='fan'||type==='drill'||type==='saw'&&faceAxis!=='y')ports.splice(0,2,-face[axes.indexOf(axis)]);
   if(type==='belt'&&state.part==='middle')ports.length=0;
   if(type==='gear'&&name.includes('_encased_')){ports.length=0;if(state.bottom_shaft==='true')ports.push(-1);if(state.top_shaft==='true')ports.push(1);}
   const rpm=Number.isFinite(block.kinetics?.rpm)?Math.max(-256,Math.min(256,block.kinetics.rpm)):32;
@@ -57,7 +58,7 @@ export function solveKinetics(blocks,definitions={}){
     const network={id:networks.length+1,members,sources:sources.map(s=>s.id),status,reason,maximumRpm:peak.rpm,limitingBlock:peak.id};networks.push(network);
     for(const id of members){const info=infos.get(id),safeRpm=info.source&&peak.rpm>256?Math.sign(info.rpm)*Math.max(1,Math.floor(Math.abs(info.rpm)*256/peak.rpm)):null;result.set(id,{...info,rpm:base*weights.get(id)||0,calculatedRpm:requestedBase*weights.get(id)||0,safeRpm,maximumRpm:peak.rpm,limitingBlock:peak.id,network:network.id,status,reason,sourceCount:sources.length});}
   }
-  return{blocks:result,networks,connections,powered:[...result.values()].filter(r=>r.status==='powered').length,conflicts:networks.filter(n=>['conflict','overspeed'].includes(n.status)).length};
+  return{blocks:result,networks,connections,edges,powered:[...result.values()].filter(r=>r.status==='powered').length,conflicts:networks.filter(n=>['conflict','overspeed'].includes(n.status)).length};
 }
 export class KineticClock{
   constructor(){this.phases=new Map();this.elapsed=0;}

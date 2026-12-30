@@ -8,9 +8,9 @@ const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const pkg=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8'));
 const stage=await fs.mkdtemp(path.join(os.tmpdir(),'create-studio-package-'));
 try{
-const files=['index.html','app.js','library-ui.js','controls-ui.js','transport-ui.js','processing-ui.js','renderer.bundle.js','style.css','steampunk.css','assets/app-icon.png','assets/app-icon.ico','desktop/main.cjs','desktop/preload.cjs','desktop/resources.cjs','licenses/three-MIT.txt','THIRD_PARTY_NOTICES.md'];
+const files=['index.html','app.js','library-ui.js','controls-ui.js','transport-ui.js','processing-ui.js','block-ui.js','flow-ui.js','recipe-ui.js','loading.js','renderer.bundle.js','style.css','steampunk.css','workshop.css','engineering.css','assets/app-icon.png','assets/app-icon.ico','desktop/main.cjs','desktop/preload.cjs','desktop/resources.cjs','desktop/project-folders.cjs','licenses/three-MIT.txt','THIRD_PARTY_NOTICES.md'];
 for(const name of files){const destination=path.join(stage,name);await fs.mkdir(path.dirname(destination),{recursive:true});await fs.copyFile(path.join(root,name),destination);}
-await fs.writeFile(path.join(stage,'package.json'),JSON.stringify({name:'create-studio',productName:'Create Studio',version:pkg.version,description:'Конструктор механизмов Create',main:'desktop/main.cjs',author:'Create Studio',private:true},null,2));
+await fs.writeFile(path.join(stage,'package.json'),JSON.stringify({name:'create-studio',productName:'Create Studio',version:pkg.version,description:pkg.description,main:'desktop/main.cjs',author:'Create Studio',private:true},null,2));
 const output=path.resolve(root,'dist',`v${pkg.version}`);
 if(!output.startsWith(root+path.sep))throw Error('Output must remain inside the project');
 const expectedApp=path.join(output,'Create Studio-win32-x64');

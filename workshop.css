@@ -1,0 +1,132 @@
+/* Workshop dialogs share the graphite and brass finish of the editor. */
+[hidden] {display:none!important}
+:focus-visible {outline:2px solid #e4ba78;outline-offset:2px}
+dialog {max-height:calc(100vh - 60px);overflow:auto;scrollbar-color:#776553 #272523;scrollbar-width:thin}
+dialog .modal-head {margin-bottom:16px}
+dialog .modal-actions {margin-top:16px}
+dialog .primary-button,dialog .secondary-button {font-size:12px;min-height:34px}
+dialog .secondary-button:disabled {opacity:.55;cursor:default}
+.dialog-error,#autosave.warning {color:#eb9878}
+.dialog-error {font-size:12px;line-height:1.55;border-left:2px solid #cb835e;padding:5px 10px;margin:12px 0 0;background:#462f27}
+#autosave {cursor:pointer}
+.project-row {display:flex;align-items:center;gap:6px}
+.project-row .project-item {min-width:0;flex:1}
+.project-row strong,#remove-name {overflow-wrap:anywhere}
+.project-row .current {border-color:#b69364;background:linear-gradient(95deg,#57442f,#36312c)}
+.project-row .current strong,.project-row .current small {color:#ebc892}
+.remove-project {background:transparent;color:#aa9a89;border:0;padding:5px 7px;font-size:18px;border-radius:4px;margin-top:12px}
+.remove-project:hover {background:#593631;color:#ffa792}
+.workspace-heading-row>div:first-child {min-width:0;flex:1}
+.workspace-heading #project-name {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workspace-heading #project-tip {color:#bcafa3;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.simulation-controls {margin-right:0;flex-shrink:0}
+.simulation-controls #trial-run {background:linear-gradient(#53412a,#443523);color:#ffd799;border-color:#967344}
+.simulation-controls button:hover {border-color:#d7ac6e;color:#ffe0a1}
+#coordinates {white-space:pre}
+.block-control-hint {max-width:min(330px,80%);overflow-wrap:anywhere}
+#modal.item-dialog {
+  width:540px;padding:22px 24px;color:#e3dbcf;border-radius:10px;border:1px solid #a68a62;
+  background:linear-gradient(115deg,#383532 0%,#302d2a 50%,#2c2926 100%);
+  box-shadow:inset 0 1px #e2c7a333,inset 0 0 0 4px #19171555,0 24px 80px #0f0d0bbb;
+}
+
+#resource-guide {margin:10px 0;background:#3d352c;color:#e3c28d;padding:11px 12px;border:1px solid #806240;border-radius:6px;line-height:1.55;font-size:12px}
+#resource-guide p {color:#d0c0ab;font-size:11px;margin:6px 0;overflow-wrap:anywhere}
+#resource-guide .text-button,.profile-dialog .text-button {font-size:12px;color:#edc382}
+#modal.profile-dialog {width:530px}
+.profile-dialog .mods-actions {display:flex;align-items:center;margin:10px 0 8px;gap:14px}
+.mods-actions span {color:#b9afa3;font-size:12px;margin-right:auto}
+.profile-dialog .profile-mods {max-height:clamp(170px,35vh,360px);padding-right:6px}
+.profile-dialog .addon-option {margin:6px 0}
+.profile-dialog .addon-option span,.inventory-dialog .inventory-machine span {overflow-wrap:anywhere}
+.profile-dialog .addon-option small {line-height:1.3}
+#modal .modal-actions {position:sticky;bottom:-27px;margin-bottom:0;background:#302d2a;z-index:3;padding:11px 0}
+#modal.item-dialog .modal-actions {bottom:-22px}
+@media (max-height:820px) {#modal.item-dialog .modal-actions {bottom:-17px}}
+
+.inventory-dialog::backdrop {background:#15131263;backdrop-filter:none}
+@media(min-width:1150px){
+  .inventory-dialog.inventory-west {margin-left:max(38px,calc(31% - 270px));margin-right:auto}
+  .inventory-dialog.inventory-east {margin-right:max(38px,calc(31% - 270px));margin-left:auto}
+}
+.item-dialog .modal-actions {position:sticky;bottom:-22px;background:#302d2a;z-index:3;padding:11px 0}
+#simulation-toggle {min-width:96px}
+.item-dialog .modal-head h2 {font-size:20px;line-height:1.2}
+.item-dialog .modal-head .eyebrow {color:#cca96e;font-size:10px}
+.item-dialog .value-help {font-size:12px;line-height:1.45;color:#c3b6a8;margin:8px 0}
+.item-dialog .value-help.warning {color:#ffad84}
+.item-dialog .text-button {font-size:12px;color:#ebbf7a}
+.item-dialog .modal-field {margin:10px 0 0}
+.item-dialog input:not([type=checkbox]) {border:1px solid #645949;border-radius:5px;background:#23211f;min-height:34px;color:#eadac2;padding:7px 10px;font:inherit;font-size:12px;width:100%;margin:0;min-width:0}
+.item-dialog input::placeholder {color:#a39786}
+.item-dialog input:focus {border-color:#b98d52;outline:none}
+.filter-mode {display:flex;gap:3px;background:#211f1d;padding:3px;border-radius:6px;margin:10px 0 12px}
+.filter-mode button {font:inherit;font-size:12px;line-height:1.3;padding:7px;color:#c0b3a5;background:transparent;flex:1;border:1px solid transparent;border-radius:4px}
+.filter-mode button.active {background:linear-gradient(#62513b,#53422e);box-shadow:inset 0 1px #edd09c22;border-color:#846744;color:#ffdc9e}
+.filter-mode button:hover {color:#ffe7bd}
+.item-dialog .filter-board-top {margin:0 0 8px;gap:12px}
+.item-dialog .filter-board-top>div {min-width:0}
+.item-dialog .filter-board-top strong {overflow-wrap:anywhere;font-size:13px}
+.item-dialog .filter-board-top small {margin:3px 0;font-size:11px;color:#c3b8a9}
+.item-dialog .filter-large-slot {width:52px;height:52px;flex-shrink:0;padding:4px}
+.item-dialog .filter-large-slot img,.item-dialog .filter-large-slot canvas {width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.inline-id {display:flex;gap:6px;align-items:center}
+.inline-id .secondary-button {flex-shrink:0}
+#filter-count-options {margin:14px auto 0}
+#filter-amount-hint {text-align:center;margin:5px 0}
+.item-dialog .filter-item-grid,.slot-grid {display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px;padding:5px;border-radius:5px;background:#191715;border:1px solid #61513f;box-shadow:inset 0 1px 5px #090706aa,0 1px 0 #e7cd991c;overflow:auto;scrollbar-color:#8e7451 #282520;scrollbar-width:thin}
+.item-dialog .filter-item-grid {max-height:164px;margin:8px 0}
+.item-dialog .filter-item-grid .value-help {grid-column:1/-1;padding:8px}
+.inventory-grid {max-height:290px}
+.filter-list-slots {max-height:123px}
+.inventory-slot,.item-dialog .filter-item-slot {
+  position:relative;display:grid;place-items:center;min-width:0;aspect-ratio:1;border-radius:3px;
+  color:#e4c697;border:1px solid #5b5146;box-shadow:inset 2px 2px #191714,inset -1px -1px #695d4e;
+  background:linear-gradient(145deg,#2c2823,#403b34);padding:4px;image-rendering:pixelated;font-size:15px;
+}
+.inventory-slot:disabled {opacity:1;cursor:default}
+.inventory-slot:not(:disabled):hover,.item-dialog .filter-item-slot:hover {border-color:#e4c491;background:#64533c}
+.inventory-slot.active,.item-dialog .filter-item-slot.active {background:#59442c;border-color:#ffd492;box-shadow:inset 0 0 0 1px #bc8e4f}
+.inventory-slot>span,.inventory-slot img,.inventory-slot canvas {width:100%;height:100%;max-height:44px;min-width:0;object-fit:contain;image-rendering:pixelated;display:grid;place-items:center;overflow:hidden}
+.inventory-slot b {position:absolute;right:3px;bottom:2px;color:#fff4db;text-shadow:1px 1px #141110,-1px -1px #141110,1px -1px #141110,-1px 1px #141110;font:bold 14px/1 monospace}
+.inventory-grid.small {display:flex;justify-content:center;min-height:65px}
+.inventory-grid.small .inventory-slot {width:54px}
+.inventory-toolbar,.inventory-detail,.inventory-foot,.inventory-machine {display:flex;align-items:center;justify-content:space-between;gap:9px;font-size:12px;color:#c6bbac}
+.inventory-status {display:flex;align-items:center;gap:7px;margin-right:auto}
+.inventory-status i {width:7px;height:7px;background:#92897e;border-radius:50%}
+.inventory-status.running i {background:#efbb6c;box-shadow:0 0 8px #fbb44480}
+.inventory-signals {display:grid;grid-template-columns:repeat(3,1fr);margin:13px 0;border:1px solid #5b5042;border-radius:5px;background:#25221f;padding:10px 0}
+.inventory-signals div {padding:0 15px;display:grid;gap:4px}
+.inventory-signals div+div {border-left:1px solid #50473c}
+.inventory-signals small,.inventory-foot small,.inventory-detail small {font-size:11px;color:#baafa2;line-height:1.4}
+.inventory-signals strong {font-variant-numeric:tabular-nums;font-weight:600;font-size:20px;color:#efcf9b}
+.inventory-signals div:nth-child(2) strong {color:#add0bc}
+.inventory-machine {margin:5px 0 11px;overflow-wrap:anywhere}
+.inventory-machine .text-button {white-space:nowrap}
+.inventory-detail {min-height:48px;margin:8px 0 4px}
+.inventory-detail>div {margin-right:auto;min-width:0}
+.inventory-detail strong,.inventory-detail small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inventory-detail strong {color:#e6c795;font-size:13px;margin-bottom:3px}
+.inventory-detail button,.inventory-foot button {white-space:nowrap}
+#inv-feedback:empty {display:none}
+.inventory-insert {margin:10px 0;border-top:1px solid #584f43}
+.inventory-insert summary {padding:12px 0 5px;color:#e5ba79;font-size:13px;cursor:pointer}
+.inventory-insert .add-row {display:grid;grid-template-columns:minmax(0,1fr) 74px auto;align-items:end;gap:8px;margin:7px 0}
+.inventory-insert .add-row label {display:grid;gap:5px;color:#b8ad9f;font-size:11px}
+.inventory-insert .filter-item-grid {max-height:116px}
+.inventory-foot {margin-top:12px;padding-top:12px;border-top:1px solid #554b3f}
+@media (max-height:820px) {
+  #modal.item-dialog {padding:17px 20px;max-height:calc(100vh - 47px)}
+  .item-dialog .modal-head {margin-bottom:9px}
+  .item-dialog .filter-item-grid {max-height:116px}
+  .item-dialog .modal-actions {margin-top:10px;padding-top:9px}
+  .inventory-signals {margin:8px 0;padding:6px 0}
+  .inventory-signals strong {font-size:17px}
+  .inventory-grid {max-height:173px}
+}
+@media (max-width:1260px) {
+  .simulation-controls {gap:3px}
+  .simulation-controls button,.simulation-controls select {padding:0 6px;font-size:11px}
+  .simulation-controls select {width:51px}
+  .workspace-heading #project-tip {font-size:10px}
+}

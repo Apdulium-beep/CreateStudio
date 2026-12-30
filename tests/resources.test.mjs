@@ -55,3 +55,41 @@ test('OBJ triangles and quads, negative indices and UV coordinates are extracted
 test('composite loaders inherit shared texture variables into their children',()=>{
   const composite=zip('composite.jar',{'assets/addon/models/block/composite.json':{loader:'forge:composite',textures:{all:'base:block/copper'},children:{a:{parent:'base:block/cube'},b:{parent:'base:block/cube'}},visibility:{b:false}},'assets/addon/blockstates/composite.json':{variants:{'':{model:'addon:block/composite'}}}});const merged=new BlockLibrary({id:'composite',version:'1.20.1',files:[base,addon,composite]});const result=merged.resolveBlock('addon:composite');assert.equal(result.status,'ready');assert.equal(result.models['addon:block/composite'].elements.length,1);assert.equal(result.models['addon:block/composite'].elements[0].faces.up.texture,'base:block/copper');
 });
+
+test('recipe-only add-on appears in the profile, with cross-archive tags and mod conditions',()=>{
+  const file=zip('recipes-only.jar',{
+    'fabric.mod.json':{id:'factory',name:'Factory',version:'1.0'},
+    'data/factory/tags/item/input.json':{values:['base:box']},
+    'data/factory/recipe/accept.json':{type:'create:pressing',ingredients:[{tag:'factory:input'}],results:[{id:'factory:plate'}],
+      'neoforge:conditions':[{type:'neoforge:mod_loaded',modid:'base'}]},
+    'data/factory/recipe/skip.json':{type:'minecraft:smelting',ingredient:'base:box',result:{id:'factory:other'},
+      conditions:[{type:'forge:mod_loaded',modid:'unknown'}]},
+    'data/factory/loot_table/entities/bot.json':{type:'minecraft:entity',pools:[{rolls:1,entries:[{type:'minecraft:item',name:'factory:bolt'}]}]},
+    'data/factory/recipe/bad.json':'{',
+    'Factory.class':'ignored'
+  });
+  const result=new BlockLibrary({id:'supply',version:'1.21.1',files:[base,file]}).summary();
+  const mod=result.mods.find(m=>m.id==='factory');
+  assert.equal(mod.count,0);assert.equal(mod.recipes,2);
+  assert.equal(result.production.skipped,1);assert.equal(result.production.disabled,1);
+  assert.deepEqual(result.production.recipes.find(r=>r.id==='factory:accept').inputs[0].items,['base:box']);
+  assert.ok(result.production.recipes.some(r=>r.entity==='factory:bot'));
+});
+
+test('loader tags can use an existing vanilla item, but never override an explicitly empty tag',()=>{
+  for(const [ns,version]of [['forge','1.20.1'],['c','1.21.1']]){
+    const files={
+      'assets/minecraft/models/item/iron_ingot.json':{},
+      'data/create/recipe/iron.json':{type:'create:pressing',ingredients:[{tag:ns+':ingots/iron'}],results:[{item:'create:iron_sheet'}]},
+      'data/create/recipe/gold.json':{type:'create:pressing',ingredients:[{tag:ns+':ingots/gold'}],results:[{item:'create:golden_sheet'}]}
+    };
+    const load=(label,extra)=>new BlockLibrary({id:ns+label,version,files:[base,zip(ns+label+'.jar',{...files,...extra})]}).summary();
+    const basic=load('missing',{});
+    assert.deepEqual(basic.production.inferredTags,[ns+':ingots/iron']);
+    assert.deepEqual(basic.processingRecipes.map(r=>r.input),[['minecraft:iron_ingot']]);
+    assert.deepEqual(basic.production.recipes.find(r=>r.id==='create:iron').inputs[0].items,['minecraft:iron_ingot']);
+    const empty=load('empty',{['data/'+ns+'/tags/items/ingots/iron.json']:{replace:true,values:[]}});
+    assert.deepEqual(empty.production.inferredTags,[]);
+    assert.equal(empty.processingRecipes.length,0);
+  }
+});

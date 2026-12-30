@@ -3,6 +3,8 @@ import {processingRecipes} from './processing.mjs';
 import {ResourceArchive} from './archive.mjs';
 import {resourceId,defaultState,stateProperties,selectParts} from './blockstates.mjs';
 import {createParts,categoryFor,entityBlocks} from './adapters.mjs';
+import {recipeIndex} from './recipe-index.mjs';
+import {russianNames} from './locale.mjs';
 import {parseOBJ,parseMTL} from './obj.mjs';
 
 const aliases={'create:mechanical_press':'press','create:cogwheel':'gear','create:large_cogwheel':'largegear','create:shaft':'shaft','create:belt':'belt','create:andesite_casing':'casing','create:depot':'depot','create:andesite_funnel':'funnel','create:creative_motor':'motor','create:framed_glass':'glass','minecraft:stone_bricks':'stone','minecraft:chest':'chest'};
@@ -14,22 +16,34 @@ function plainName(id){return id.split(':')[1].split('/').at(-1).split('_').map(
 
 export class BlockLibrary{
   constructor({id,version,files,progress=()=>{}}){
-    this.id=id;this.version=version;this.files=[...new Set(files.map(f=>path.resolve(f)))];this.index=new Map();this.archives=[];this.errors=[];this.rawModels=new Map();this.recipes=new Map();this.lang={};this.mods=new Map();this.definitions=new Map();this.textureCache=new Map();
+    this.id=id;this.version=version;this.files=[...new Set(files.map(f=>path.resolve(f)))];this.index=new Map();this.archives=[];this.errors=[];this.rawModels=new Map();this.recipes=new Map();this.lang=Object.create(null);this.mods=new Map();this.definitions=new Map();this.textureCache=new Map();
     this.files.forEach((file,i)=>{progress({phase:'archives',current:i+1,total:this.files.length,file:path.basename(file)});try{
       const archive=new ResourceArchive(file);this.archives.push(archive);const dataOnly=/^(?:neo)?forge-.+-universal\.jar$/.test(path.basename(file));let meta;
       try{meta=archive.json('fabric.mod.json');}catch{}
       if(meta)this.mods.set(meta.id,{id:meta.id,name:typeof meta.name==='string'?meta.name:meta.id,version:String(meta.version||''),file:path.basename(file)});
       else for(const entry of ['META-INF/neoforge.mods.toml','META-INF/mods.toml']){const raw=archive.read(entry,1024*1024);if(!raw)continue;const text=raw.toString('utf8');for(const section of text.split(/\[\[mods\]\]/).slice(1)){const id=section.match(/modId\s*=\s*["']([^"']+)["']/)?.[1];if(id)this.mods.set(id,{id,name:section.match(/displayName\s*=\s*["']([^"']+)["']/)?.[1]||id,version:section.match(/version\s*=\s*["']([^"']+)["']/)?.[1]||'',file:path.basename(file)});}break;}
-      for(const name of archive.entries.keys())if(!dataOnly&&/^assets\/[a-z0-9_.-]+\/(blockstates|models|textures|lang)\/.+\.(json|png|obj|mtl|mcmeta)$/.test(name)||/^data\/[a-z0-9_.-]+\/(?:tags\/(?:blocks?|items?)|recipes?)\/.+\.json$/.test(name))this.index.set(name,archive);
+      for(const name of archive.entries.keys())if(!dataOnly&&/^assets\/[a-z0-9_.-]+\/(blockstates|models|textures|lang)\/.+\.(json|png|obj|mtl|mcmeta)$/.test(name)||/^data\/[a-z0-9_.-]+\/(?:tags\/(?:blocks?|items?|fluids?)|recipes?|loot_tables?\/entities)\/.+\.json$/.test(name))this.index.set(name,archive);
     }catch(error){this.errors.push({file:path.basename(file),message:error.message});}});
+    progress({phase:'catalog'});
     // Translations are tiny and merge in the same order as resource packs.
-    for(const archive of this.archives.filter(a=>!/^(?:neo)?forge-.+-universal\.jar$/.test(path.basename(a.file))))for(const locale of ['en_us','ru_ru'])for(const name of archive.entries.keys())if(name.endsWith(`/lang/${locale}.json`)){try{Object.assign(this.lang,archive.json(name));}catch{}}
+    const translated=this.archives.filter(a=>!/^(?:neo)?forge-.+-universal\.jar$/.test(path.basename(a.file)));
+    for(const locale of ['en_us','ru_ru']){
+      if(locale==='ru_ru'&&this.index.has('assets/minecraft/blockstates/stone.json'))Object.assign(this.lang,russianNames(version));
+      for(const archive of translated)for(const name of archive.entries.keys())if(name.endsWith('/lang/'+locale+'.json')){
+        try{for(const [id,value] of Object.entries(archive.json(name)))if(typeof value==='string'&&/^(block|item|entity)\./.test(id))this.lang[id]=value;}catch{}
+      }
+    }
     this.mods.set('minecraft',{id:'minecraft',name:'Minecraft',version,file:'Minecraft client'});
     const catalog=[];
     for(const name of this.index.keys()){
       const match=name.match(/^assets\/([^/]+)\/blockstates\/(.+)\.json$/);if(!match)continue;
       const id=`${match[1]}:${match[2]}`;try{
         const definition=this.json(name);this.definitions.set(id,definition);const properties=stateProperties(definition),defaults=defaultState(definition);
+        if(['minecraft:chest','minecraft:trapped_chest'].includes(id)){
+          Object.assign(properties,{facing:['north','east','south','west'],type:['single','left','right'],waterlogged:['false','true']});
+          Object.assign(defaults,{facing:'north',type:'single',waterlogged:'false'});
+        }
+        if(id==='create:mechanical_saw'&&properties.facing?.includes('up'))defaults.facing='up';
         if(id==='create:fluid_pipe'&&properties.north?.includes('true')&&properties.south?.includes('true')){defaults.north='true';defaults.south='true';}
         const mod=this.mods.get(match[1])||{id:match[1],name:match[1],version:''};if(!this.mods.has(match[1]))this.mods.set(match[1],mod);
         catalog.push({key:aliases[id]||id,id,name:this.lang[`block.${match[1]}.${match[2].replaceAll('/','.')}`]||this.lang[`block.${match[1]}.${match[2]}`]||plainName(id),mod:match[1],modName:mod.name,category:categoryFor(id),color:match[1]==='create'?'#ad8b59':'#92908a',properties,defaultState:defaults,status:'unloaded',source:path.basename(this.index.get(name).file)});
@@ -46,7 +60,25 @@ export class BlockLibrary{
   }
   json(name){return this.index.get(name)?.json(name)??null;}
   read(name){return this.index.get(name)?.read(name)??null;}
-  summary(){const counts=new Map();for(const b of this.catalog)counts.set(b.mod,(counts.get(b.mod)||0)+1);const items=[];for(const name of this.index.keys()){const match=name.match(/^assets\/([^/]+)\/models\/item\/([^/]+)\.json$/);if(!match)continue;const id=match[1]+':'+match[2],label=this.lang[`item.${match[1]}.${match[2]}`]||this.lang[`block.${match[1]}.${match[2]}`]||this.byId.get(id)?.name;if(!label&&!this.byId.has(id))continue;items.push({id,name:label||plainName(id),mod:match[1],blockKey:this.byId.get(id)?.key});}return {id:this.id,version:this.version,files:this.files.map(f=>path.basename(f)),catalog:this.catalog,items,processingRecipes:processingRecipes(this),mods:[...counts].map(([id,count])=>({...this.mods.get(id),id,count})),errors:this.errors,resourceCount:this.index.size};}
+  summary(){
+    const counts=new Map(),recipeCounts=new Map(),items=[];
+    for(const b of this.catalog)counts.set(b.mod,(counts.get(b.mod)||0)+1);
+    for(const name of this.index.keys()){
+      const match=name.match(/^assets\/([^/]+)\/models\/item\/(.+)\.json$/);if(!match)continue;
+      const id=match[1]+':'+match[2];
+      const label=this.lang['item.'+match[1]+'.'+match[2]]||this.lang['block.'+match[1]+'.'+match[2]]||this.byId.get(id)?.name;
+      if(!label&&!this.byId.has(id)||['minecraft:air','minecraft:cave_air','minecraft:void_air'].includes(id))continue;
+      items.push({id,name:label||plainName(id),mod:match[1],blockKey:this.byId.get(id)?.key});
+    }
+    const processing=processingRecipes(this),production=recipeIndex(this);
+    for(const r of production.recipes)recipeCounts.set(r.owner,(recipeCounts.get(r.owner)||0)+1);
+    // Data-only add-ons must remain selectable even when they register no blocks.
+    const all=new Set([...counts.keys(),...recipeCounts.keys()]);
+    production.namespaces=[...all];
+    const mods=[...all].map(id=>({name:id,...this.mods.get(id),id,count:counts.get(id)||0,recipes:recipeCounts.get(id)||0}));
+    return {id:this.id,version:this.version,files:this.files.map(f=>path.basename(f)),catalog:this.catalog,items,
+      processingRecipes:processing,production,mods,errors:this.errors,resourceCount:this.index.size};
+  }
   resolveItem(id){id=safeId(id);try{const model=this.flatten(id.split(':')[0]+':item/'+id.split(':')[1]),ref=model.textures.layer0||model.textures.particle||Object.values(model.textures)[0];return{id,texture:ref?this.textureInfo(this.resolveTexture(ref,model)):null};}catch{return{id,texture:null};}}
   flatten(id,stack=[]){
     id=safeId(id);if(this.rawModels.has(id))return this.rawModels.get(id);if(stack.includes(id)||stack.length>64)throw Error('Цикл наследования: '+id);

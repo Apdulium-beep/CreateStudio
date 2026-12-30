@@ -88,3 +88,31 @@ test('Create Encased animation leaves the case still and spins only its inserted
   const renderer=fixture(),definition={key:'encased',id:'create:andesite_encased_shaft',defaultState:{axis:'y'}},block={id:7,key:'encased',x:0,y:0,z:0,properties:{axis:'y'}};
   renderer.external={catalog:new Map([['encased',definition]])};renderer.externalRecipes=new Map([[renderer.recipeKey('encased',{axis:'y'}),{parts:[{model:'create:block/andesite_casing'},{model:'create:block/shaft'}],models:{},textures:{}}]]);renderer.sync([block],new Set());assert.ok(renderer.animationBatches.length>0);const dynamic=new Set(renderer.animationBatches.map(b=>b.mesh)),statics=renderer.instances.filter(m=>!dynamic.has(m)),before=statics.map(m=>Array.from(m.instanceMatrix.array)),old=renderer.animationBatches.map(b=>Array.from(b.mesh.instanceMatrix.array));renderer.animate(new Map([[7,Math.PI/4]]),{blocks:new Map([[7,{axis:'y'}]])});statics.forEach((m,i)=>assert.deepEqual(Array.from(m.instanceMatrix.array),before[i]));renderer.animationBatches.forEach((b,i)=>assert.notDeepEqual(Array.from(b.mesh.instanceMatrix.array),old[i]));
 });
+
+test('offline workshop renders solid, distinct mechanical parts with usable bounds',()=>{
+  const renderer=fixture();renderer.pack={models:{},textures:{}};
+  for(const key of ['gear','largegear','shaft','press','belt:start','chest','create:mechanical_saw','create:smart_chute','unknown:part']){
+    const model=renderer.template(key);
+    assert.ok(model.userData.workshop);
+    model.traverse(part=>{
+      if(!part.isMesh)return;
+      assert.equal(part.material.wireframe,false);assert.equal(part.material.depthWrite,true);
+      part.geometry.computeBoundingSphere();assert.ok(Number.isFinite(part.geometry.boundingSphere.radius));
+    });
+    const target=new THREE.Box3().setFromObject(model);
+    assert.ok(!target.isEmpty());if(key==='shaft')assert.ok(target.max.x<.2);
+  }
+  const blocks=[{key:'press',id:1,x:0,y:3,z:0},{key:'belt',id:2,x:0,y:1,z:0,properties:{facing:'east',part:'pulley'}},
+    {key:'chest',id:3,x:1,y:2,z:0,properties:{facing:'north'}},{key:'chest',id:4,x:-1,y:2,z:0,properties:{facing:'west'}}];
+  renderer.sync(blocks,new Set(),1);
+  assert.equal(renderer.animationBatches.filter(b=>b.motions.some(m=>m.kind==='lid')).length,2);
+  assert.ok(renderer.pressTravel(1)>.45&&renderer.pressTravel(1)<.7);
+  const phase=new Map([[2,1.3]]);
+  renderer.animate(phase,{blocks:new Map()},new Map([[1,{stroke:1}]]),new Map([[3,1]]));
+  const tread=renderer.instances.find(m=>m.userData.beltScroll);
+  assert.ok(tread.geometry.attributes.studioBeltOffset.getX(0)>0);
+  const vertical=renderer.template('belt:middle',{slope:'vertical',facing:'north'});
+  const bounds=new THREE.Box3().setFromObject(vertical);
+  assert.ok(Math.abs(bounds.getCenter(new THREE.Vector3()).y-.5)<.001);
+  renderer.clearInstances();
+});

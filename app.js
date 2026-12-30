@@ -2,8 +2,8 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const {AXIAL_BLOCKS,axisOf,adjacentCell,placementAxis,nextAxis,pointerMode,handleClickStep}=window.StudioInteraction;
-if(window.studioDesktop){document.documentElement.classList.add('has-desktop');const titlebar=document.createElement('div');titlebar.className='desktop-titlebar';titlebar.innerHTML='<img src="assets/app-icon.png" alt=""><span>Create Studio</span><span>ИНЖЕНЕРНАЯ МАСТЕРСКАЯ · 0.9.2</span>';document.body.prepend(titlebar);}
-const catalog = [
+if(window.studioDesktop){document.documentElement.classList.add('has-desktop');const titlebar=document.createElement('div');titlebar.className='desktop-titlebar';titlebar.innerHTML='<img src="assets/app-icon.png" alt=""><span>Create Studio</span><span>ИНЖЕНЕРНАЯ МАСТЕРСКАЯ · 0.10.0</span>';document.body.prepend(titlebar);}
+const catalog = window.StudioStarter.starterCatalog([
   { key:'press', name:'Механический пресс', id:'create:mechanical_press', mod:'create', category:'kinetics', color:'#888e78' },
   { key:'gear', name:'Шестерня', id:'create:cogwheel', mod:'create', category:'kinetics', color:'#ac8f58' },
   { key:'shaft', name:'Вал', id:'create:shaft', mod:'create', category:'kinetics', color:'#9da18f' },
@@ -11,16 +11,16 @@ const catalog = [
   { key:'casing', name:'Андезитовый корпус', id:'create:andesite_casing', mod:'create', category:'building', color:'#928c70' },
   { key:'depot', name:'Депо', id:'create:depot', mod:'create', category:'logistics', color:'#9e9b86' },
   { key:'largegear', name:'Большая шестерня', id:'create:large_cogwheel', mod:'create', category:'kinetics', color:'#ac8f58' },
-  { key:'funnel', name:'Андезитовая воронка', id:'create:andesite_funnel', mod:'create', category:'logistics', color:'#7f8a73' },
+  { key:'funnel', name:'Андезитовый шлюз', id:'create:andesite_funnel', mod:'create', category:'logistics', color:'#7f8a73' },
   { key:'chest', name:'Сундук', id:'minecraft:chest', mod:'minecraft', category:'logistics', color:'#b18c52' },
   { key:'stone', name:'Каменные кирпичи', id:'minecraft:stone_bricks', mod:'minecraft', category:'building', color:'#aaa997' },
   { key:'motor', name:'Творческий мотор', id:'create:creative_motor', mod:'create', category:'kinetics', color:'#8e829b' },
   { key:'glass', name:'Стекло в раме', id:'create:framed_glass', mod:'create', category:'building', color:'#b9c9b0' }
-];
+]);
 const byKey = Object.fromEntries(catalog.map(b => [b.key,b]));
 let blocks = [], nextId = 1, selectedId = null, activeBlock = 'press';
-let projectName = 'Линия обработки андезита';
-let profile = { minecraft:'1.20.1', loader:'Forge', create:'6.0.8', addons:['railways','addition'] };
+let projectName = '';
+let profile = window.StudioProjects.projectProfile();
 let tool = 'select', modFilter = 'all', categoryFilter = 'all', panel = 'library';
 let history = [], future = [], toastTimer, saveTimer;
 let camera = { yaw:-0.68, pitch:0.53, zoom:1,target:{x:0,y:1.35,z:0} }, gridVisible = true, outlineVisible = true;
@@ -37,67 +37,173 @@ let renderer3d=null;
 try { renderer3d=new window.Studio3D(scene,{invalidate}); }
 catch(error){console.error(error);const warning=document.createElement('div');warning.className='renderer-error';warning.textContent='Не удалось запустить 3D: '+error.message;$('#viewport').append(warning);}
 document.addEventListener('studio-renderer-status',event=>{$('#status-message').textContent=event.detail;});
-window.addEventListener('beforeunload',()=>persist());
-const storageKey = 'create-studio-project-v1';
-const addBlock = (key,x,y,z,axis='y') => {const b={id:nextId++,key,x,y,z,rotation:0};if(AXIAL_BLOCKS.has(key))b.axis=axis;blocks.push(b);return b;};
-function demo(){
-  blocks=[];nextId=1;
-  for(let x=-4;x<=4;x++) for(let z=-2;z<=2;z++) addBlock('stone',x,0,z);
-  for(let x=-3;x<=3;x++) addBlock('belt',x,1,0);
-  addBlock('chest',-4,1,0);addBlock('chest',4,1,0);
-  addBlock('funnel',-3,2,0);addBlock('funnel',3,2,0);
-  for(let x of [-1,1]){addBlock('casing',x,1,1);addBlock('casing',x,2,1);addBlock('casing',x,3,1);}
-  addBlock('shaft',0,3,1,'z');const press=addBlock('press',0,3,0);selectedId=press.id;
-  addBlock('largegear',2,2,1,'z');addBlock('gear',3,3,1,'z');addBlock('motor',2,2,2);
-  addBlock('depot',-2,1,-1);addBlock('depot',2,1,-1);
+const Projects=window.StudioProjects;
+const builtinBlocks=Object.fromEntries(catalog.map(def=>[def.key,{...def}]));
+let workspace,projectId,saveError=false;
+let flows=[],projectFolder=null,openingProject=false,changeNumber=0,folderBusy=false;
+const addBlock=(key,x,y,z,axis='y')=>{
+  const b={id:nextId++,key,x,y,z,rotation:0};if(AXIAL_BLOCKS.has(key))b.axis=axis;blocks.push(b);return b;
+};
+function projectData(includeFolder=true){
+  return {format:'create-studio',version:1,sceneRevision:2,projectId,name:projectName,profile,blocks,nextId,selectedId,flows,
+    ...includeFolder&&projectFolder?{folder:projectFolder}:{},
+    view:{camera,hiddenLayers:[...hiddenLayers]}};
 }
-function projectData(){return {format:'create-studio',version:1,sceneRevision:2,name:projectName,profile,blocks,nextId,selectedId};}
-function readProject(data){
-  if(data?.format!=='create-studio'||data.version!==1||!Array.isArray(data.blocks)||data.blocks.length>15000)throw Error('Неподдерживаемый формат проекта');
-  if(!data.blocks.every(b=>typeof b.key==='string'&&(Object.hasOwn(byKey,b.key)||/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(b.key))&&[b.x,b.y,b.z,b.id].every(Number.isFinite)))throw Error('Повреждены данные блоков');
-  kineticClock.reset();transportPreview.reset();simulationRunning=false;lastAnimationTime=null;beltStart=null;beltPreview=null;
-  for(const b of data.blocks)if(!Object.hasOwn(byKey,b.key))byKey[b.key]={key:b.key,id:b.key,name:b.key,mod:b.key.split(':')[0],category:'building',color:'#b58a61',status:'missing'};
-  blocks=data.blocks.map(b=>({...b,rotation:((Number(b.rotation)||0)%4+4)%4,...(AXIAL_BLOCKS.has(b.key)?{axis:axisOf(b)}:{})}));nextId=Math.max(0,...blocks.map(b=>b.id))+1;
-  if(data.sceneRevision!==2&&data.name==='Линия обработки андезита'){
-    const at=(key,x,y,z)=>blocks.find(b=>b.key===key&&b.x===x&&b.y===y&&b.z===z),empty=(x,y,z)=>!blocks.some(b=>b.x===x&&b.y===y&&b.z===z);
-    const big=at('largegear',2,2,1),small=at('gear',2,3,1),motor=at('motor',3,2,1);
-    if(big&&small&&motor&&empty(3,3,1)&&empty(2,2,2)){small.x=3;motor.x=2;motor.z=2;big.axis=small.axis='z';const shaft=at('shaft',0,3,1);if(shaft)shaft.axis='z';}
-  }
-  selectedId=blocks.some(b=>b.id===data.selectedId)?data.selectedId:blocks[0]?.id??null;activeBlock=blocks.find(b=>b.id===selectedId)?.key||'press';
-  projectName=String(data.name||'Новый проект').slice(0,100);
-  if(data.profile&&['1.20.1','1.21.1'].includes(data.profile.minecraft))profile={minecraft:data.profile.minecraft,loader:data.profile.minecraft==='1.20.1'?'Forge':'NeoForge',create:globalThis.CREATE_ASSETS?.packs?.[data.profile.minecraft]?.createVersion||'6.0',addons:Array.isArray(data.profile.addons)?data.profile.addons.filter(a=>typeof a==='string'):[],enabledMods:Array.isArray(data.profile.enabledMods)?data.profile.enabledMods.filter(a=>typeof a==='string'&&/^[a-z0-9_.-]+$/.test(a)):undefined};
+function registerMissingBlocks(){
+  for(const b of blocks)if(!Object.hasOwn(byKey,b.key))byKey[b.key]={key:b.key,id:b.key,name:b.key,mod:b.key.split(':')[0],category:'building',color:'#b58a61',status:'missing'};
+}
+function clearGesture(){
+  pointerStart=null;beltStart=beltPreview=hoverCell=null;dragged=false;
+  renderer3d?.hoverGizmo(null);renderer3d?.hoverControl(null);renderer3d?.hoverModel(null);
+  $('#block-control-hint').hidden=true;
+}
+function activateProject(data){
+  clearTimeout(saveTimer);clearGesture();window.StudioControlUI?.close?.();
+  openingProject=true;flows=data.flows||[];projectFolder=data.folder||null;changeNumber=0;
+  window.StudioFlowUI?.reset();
+  projectId=data.projectId;projectName=data.name;profile=data.profile;
+  blocks=data.blocks;nextId=data.nextId;selectedId=data.selectedId;
+  registerMissingBlocks();
+  activeBlock=blocks.find(b=>b.id===selectedId)?.key||'press';
+  kineticClock.reset();transportPreview.reset();simulationRunning=false;lastAnimationTime=null;
+  placementAxisOverride=null;placementProperties={};placementManualProperties=[];placementAutoConnect=true;
+  history=[];future=[];setTool('select');
+  hiddenLayers=new Set(Array.isArray(data.view?.hiddenLayers)?data.view.hiddenLayers.filter(n=>Number.isInteger(n)&&n>=0&&n<=32):[]);
+  camera=window.StudioInteraction.readCamera(data.view)||window.StudioInteraction.defaultCamera();
+  $('#zoom-label').textContent=Math.round(camera.zoom*100)+'%';
+  window.StudioLibraryUI?.prepareProfile?.(profile.minecraft);
+  refresh();renderCatalog();
+  if(!data.view?.camera&&blocks.length)fitScene();
+  openingProject=false;window.StudioFlowUI?.sync();
+}
+function switchProject(data,message='Проект открыт'){
+  try{
+    if(!workspace)throw Error('Локальное хранилище недоступно. Сохрани текущий проект в файл.');
+    const incoming=workspace.switchTo(projectData(),data);
+    window.StudioLoading?.scene('Открываем модель',incoming.blocks);
+    activateProject(incoming);closeModal();toast(message);return true;
+  }catch(error){showError(error);return false;}
+}
+function errorText(error){
+  if(error?.name==='QuotaExceededError')return 'Не хватает места для сохранения. Сохрани копию в файл и освободи место в «Моих проектах».';
+  if(error instanceof SyntaxError)return 'Файл повреждён или содержит некорректный JSON.';
+  return String(error?.message||error).replace(/^Error invoking remote method '[^']+': (Error: )?/,'');
+}
+function showError(error){
+  const message=errorText(error);
+  if(!$('#modal').open)return toast(message);
+  let warning=$('#dialog-error');
+  if(!warning){warning=document.createElement('p');warning.id='dialog-error';warning.className='dialog-error';warning.setAttribute('role','alert');$('#modal-body').append(warning);}
+  warning.textContent=message;warning.scrollIntoView({block:'nearest'});
 }
 function toast(message){$('#toast').textContent=message;$('#toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),3500);}
 function persist(announce=false){
-  try{localStorage.setItem(storageKey,JSON.stringify(projectData()));$('#autosave').innerHTML='<svg><use href="#i-check"/></svg>Сохранено локально';if(announce)toast('Проект сохранён в этом браузере');}
-  catch{$('#autosave').textContent='Не удалось сохранить';if(announce)toast('Хранилище браузера недоступно. Скачай файл проекта.');}
+  clearTimeout(saveTimer);
+  try{
+    if(!workspace)throw Error('Локальное хранилище недоступно. Сохрани проект в файл.');
+    workspace.save(projectData());saveError=false;$('#autosave').classList.remove('warning');
+    updateSaveLabel();
+    if(announce)toast('Проект сохранён на этом устройстве');return true;
+  }catch(error){
+    $('#autosave').textContent='Не сохранено · в файл';$('#autosave').classList.add('warning');
+    if(announce||!saveError)showError(error);saveError=true;return false;
+  }
 }
-function scheduleSave(){ $('#autosave').textContent='Сохранение…';clearTimeout(saveTimer);saveTimer=setTimeout(()=>persist(),500); }
+function updateSaveLabel(){
+  const target=$('#autosave');
+  target.classList.toggle('draft',!!projectFolder?.dirty);
+  target.textContent=projectFolder?(projectFolder.dirty?'Черновик · Ctrl+S':'В папке'):'Сохранено локально';
+  target.title=projectFolder?(projectFolder.dirty?'Сохранено локально. Нажми, чтобы обновить файлы проекта.':'Проект сохранён в папке '+projectFolder.label):'Сохранено на этом устройстве';
+}
+function scheduleSave(mark=true){
+  if(mark&&!openingProject){changeNumber++;if(projectFolder)projectFolder.dirty=true;}
+  if(!saveError)$('#autosave').textContent='Сохранение…';
+  clearTimeout(saveTimer);saveTimer=setTimeout(()=>persist(),500);
+}
+async function folderAction(action){
+  if(!window.studioDesktop?.projectFolder)return toast('Папки проектов доступны в приложении Windows');
+  if(folderBusy)return;
+  folderBusy=true;
+  const startId=projectId,change=changeNumber;
+  let job;
+  const start=()=>job=window.StudioLoading?.begin(action==='open'?'Открываем проект':'Сохраняем проект',
+    {delay:180,blocks:action==='open'?[]:blocks});
+  const unsubscribe=window.studioDesktop.onSelectionConfirmed?.(confirmed=>{if(confirmed===action)start();});
+  if(action==='save')start();
+  try{
+    const writing=action==='save'||action==='create';
+    const result=await window.studioDesktop.projectFolder({action,folder:projectFolder,project:writing?projectData(false):undefined});
+    if(!result||startId!==projectId){job?.cancel();return;}
+    if(action==='open'){
+      const incoming=Projects.readProject(result.project,builtinBlocks,true);
+      incoming.folder=result.folder;
+      if(switchProject(incoming,'Папка проекта открыта'))$('[data-panel="files"]').click();
+      else job?.cancel();
+    }else if(writing){
+      projectFolder={...result,dirty:changeNumber!==change};
+      persist();
+      closeModal();
+      if(panel==='files')renderAlternatePanel();
+      toast(projectFolder.dirty?'Версия записана. Есть новые изменения.':'Проект сохранён в папке «'+result.label+'»');
+    }
+  }catch(error){job?.cancel();showError(error);}
+  finally{unsubscribe?.();folderBusy=false;job?.finish();}
+}
+function saveCurrent(){
+  if(projectFolder)return folderAction('save');
+  return persist(true);
+}
+async function exportToFolder(name,kind,data){
+  const file=await window.studioDesktop.projectFolder({action:'export',folder:projectFolder,name,kind,data});
+  window.StudioFlowUI?.refreshExports();
+  toast('Сохранено в exports/'+file);return file;
+}
+window.addEventListener('beforeunload',()=>{if(projectId)persist();});
+function updateHistoryButtons(){
+  $('#undo').disabled=!history.length;$('#redo').disabled=!future.length;
+  $('#delete').disabled=selectedId==null;
+}
 function snapshot(){history.push(JSON.stringify({blocks,selectedId}));if(history.length>60)history.shift();future=[];}
 function undo(){if(!history.length)return toast('Пока нечего отменять');future.push(JSON.stringify({blocks,selectedId}));restore(history.pop());}
 function redo(){if(!future.length)return toast('Пока нечего повторять');history.push(JSON.stringify({blocks,selectedId}));restore(future.pop());}
-function restore(s){const data=JSON.parse(s);blocks=data.blocks;selectedId=data.selectedId;nextId=Math.max(nextId,...blocks.map(b=>b.id+1));refresh();}
+function restore(s){clearGesture();const data=JSON.parse(s);blocks=data.blocks;registerMissingBlocks();selectedId=data.selectedId;activeBlock=blocks.find(b=>b.id===selectedId)?.key||activeBlock;nextId=Math.max(nextId,...blocks.map(b=>b.id+1));refresh();}
 function invalidate(){if(!framePending){framePending=true;requestAnimationFrame(frame);}}
 function updateProfileUI(){
-  const pack=globalThis.CREATE_ASSETS?.packs?.[profile.minecraft],library=window.StudioLibraryUI?.summary(profile.minecraft);if(pack&&!library)profile.create=pack.createVersion;
+  const library=window.StudioLibraryUI?.summary(profile.minecraft);
   if(renderer3d&&renderer3d.version!==profile.minecraft){renderer3d.setPack(profile.minecraft);renderer3d.redrawIcons();}
-  $('#model-source').textContent=library?'Ресурсы из JAR · архивов: '+library.files.length:pack?'Модели из Create '+pack.createVersion:'Нет ресурсов сборки';
-  $('#profile-title').textContent=`Create · ${profile.minecraft}`;$('#profile-subtitle').innerHTML=`<i></i>${profile.loader} · ${profile.addons.length} ${profile.addons.length===1?'аддон':'аддона'}`;
-  $('#status-profile').textContent=`Minecraft ${profile.minecraft} · Create ${profile.create}`;
+  const addons=library?.mods.filter(m=>!['create','minecraft'].includes(m.id)&&(!profile.enabledMods||profile.enabledMods.includes(m.id)))||[];
+  const n=addons.length,word=n%10===1&&n%100!==11?'аддон':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'аддона':'аддонов';
+  if(library){profile.create=library.mods.find(m=>m.id==='create')?.version?.replace(/\$\{.*?\}/g,'')||'';profile.addons=addons.map(m=>m.id);}
+  $('#model-source').textContent=library?'Локальные ресурсы · JAR '+library.files.length:'Учебный набор · без JAR';
+  $('#profile-title').textContent='Create · '+profile.minecraft;
+  $('#profile-subtitle').innerHTML='<i></i>'+profile.loader+' · '+(n?n+' '+word:library?'без аддонов':'локальный профиль');
+  $('#status-profile').textContent='Minecraft '+profile.minecraft+(library&&profile.create?' · Create '+profile.create:'');
   window.StudioLibraryUI?.ensureProfile(profile.minecraft);
 }
-function refresh(){
+function refresh(mark=true){
   window.StudioBelts.migrateLegacyBelts(blocks,byKey);
   window.StudioBehavior.reconcileBlocks(blocks,byKey);
-  sceneRevision++;kineticNetwork=window.StudioKinetics.solveKinetics(blocks,byKey);kineticClock.retain(blocks);transportPreview.sync(blocks,byKey,kineticNetwork,window.StudioLibraryUI?.summary(profile.minecraft)?.processingRecipes||[]);updateSimulationUI();
-  $('#project-name').textContent=projectName;$('#project-tab-name').textContent=projectName;document.title=`${projectName} — Create Studio`;
+  sceneRevision++;kineticNetwork=window.StudioKinetics.solveKinetics(blocks,byKey);kineticClock.retain(blocks);
+  const library=window.StudioLibraryUI?.summary(profile.minecraft);
+  const recipes=window.StudioPlanner.processingForProfile(library,profile.enabledMods);
+  transportPreview.sync(blocks,byKey,kineticNetwork,recipes??window.StudioStarter.sampleProcessing);
+  updateSimulationUI();
+  $('#project-name').textContent=projectName;$('#project-tab-name').textContent=projectName;window.StudioFlowUI?.sync();document.title=`${projectName} — Create Studio`;
   $('#scene-block-count').textContent=`${blocks.length} ${plural(blocks.length)}`;$('#summary-count').textContent=blocks.length;$('#summary-unit').textContent=plural(blocks.length);
   const dims=['x','y','z'].map(a=>blocks.length?Math.max(...blocks.map(b=>b[a]))-Math.min(...blocks.map(b=>b[a]))+1:0);
-  $('#summary-size').textContent=dims.join(' × ');updateProfileUI();updateSelection();renderLayers();if(panel!=='library')renderAlternatePanel();invalidate();scheduleSave();
+  $('#summary-size').textContent=dims.join(' × ');updateProfileUI();updateSelection();renderLayers();window.StudioBlockUI?.updateTrial();if(panel!=='library')renderAlternatePanel();invalidate();scheduleSave(mark);
 }
-function plural(n){return n%10===1&&n%100!==11?'блок':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'блока':'блоков';}
+function plural(n,one='блок',few='блока',many='блоков'){
+  return n%10===1&&n%100!==11?one:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?few:many;
+}
+function countLabel(n,...forms){return n.toLocaleString('ru')+' '+plural(n,...forms);}
+function flowCounts(flow){
+  return countLabel(flow.nodes.length,'этап','этапа','этапов')+' · '+countLabel(flow.edges.length,'связь','связи','связей');
+}
 function updateSelection(){
-  const selected=blocks.find(b=>b.id===selectedId);const def=byKey[selected?.key||activeBlock];
+  updateHistoryButtons();
+  const selected=blocks.find(b=>b.id===selectedId);const def=byKey[selected?.key||activeBlock]||byKey.press;
+  $('#coordinates').textContent=selected?'X '+selected.x+'   Y '+selected.y+'   Z '+selected.z:'X —   Y —   Z —';
   $('#selected-name').textContent=def.name;$('#selected-id').textContent=def.id;$('.mod-badge').textContent=def.modName||(def.mod==='create'?'Create':def.mod==='minecraft'?'Minecraft':def.mod);
   $('.selected-tag').textContent=selected?'ВЫБРАННЫЙ БЛОК':'БЛОК ДЛЯ ПОСТРОЙКИ';
   ['x','y','z'].forEach(a=>{$(`#pos-${a}`).value=selected?.[a]??0;$(`#pos-${a}`).disabled=!selected;});
@@ -123,10 +229,15 @@ window.updateKineticInspector=updateKineticInspector;
 function setSimulationRunning(value){simulationRunning=value;lastAnimationTime=null;updateSimulationUI();updateSelection();invalidate();}
 $('#simulation-toggle').onclick=()=>setSimulationRunning(!simulationRunning);
 $('#simulation-reset').onclick=()=>{kineticClock.reset();transportPreview.reset();window.StudioTransportUI?.update(true);lastAnimationTime=null;invalidate();toast('Предпросмотр сброшен; пробные запасы очищены');};
-$('#simulation-rate').onchange=e=>{simulationRate=Number(e.target.value)||1;lastAnimationTime=null;invalidate();};
+$('#simulation-rate').onchange=e=>{simulationRate=Number(e.target.value)||1;savePreferences();lastAnimationTime=null;invalidate();};
 $('#kinetic-drive-rpm').onchange=e=>{const selected=blocks.find(b=>b.id===selectedId),rpm=Number(e.target.value);if(!selected)return;if(!Number.isFinite(rpm)||Math.abs(rpm)>256){e.target.value=selected.kinetics?.rpm??32;return toast('Допустимо от −256 до +256 RPM');}snapshot();selected.kinetics={...selected.kinetics,rpm};refresh();};
 $('#kinetic-test-drive').onchange=e=>{const selected=blocks.find(b=>b.id===selectedId);if(!selected)return;snapshot();selected.kinetics={...selected.kinetics,externalDrive:e.target.checked};refresh();};
-function selectBlock(b){selectedId=b.id;activeBlock=b.key;updateSelection();$('#coordinates').innerHTML=`X ${b.x} <span>Y ${b.y}</span> Z ${b.z}`;invalidate();renderCatalog();}
+function selectBlock(b){
+  selectedId=b.id;activeBlock=b.key;placementProperties={...byKey[b.key]?.defaultState};
+  placementAxisOverride=null;placementManualProperties=[];placementAutoConnect=true;updateSelection();
+  for(const card of $$('.block-card'))card.classList.toggle('active',card.dataset.blockKey===b.key);
+  invalidate();
+}
 function deleteSelected(){if(selectedId==null)return toast('Выбери блок на сцене');const b=blocks.find(b=>b.id===selectedId);snapshot();blocks=b&&window.StudioBelts.isBelt(b,byKey)?window.StudioBelts.removeBeltChain(b,blocks,byKey):blocks.filter(b=>b.id!==selectedId);selectedId=null;beltStart=null;beltPreview=null;refresh();toast(b?.settings?.belt?'Ремень снят, опорные валы сохранены':'Блок удалён');}
 function rotateSelected(){const b=blocks.find(b=>b.id===selectedId);if(!b){if(tool==='build'&&AXIAL_BLOCKS.has(activeBlock)){placementAxisOverride=nextAxis(placementAxisOverride||hoverCell?.axis||'y');if(hoverCell)hoverCell.axis=placementAxisOverride;updateSelection();invalidate();return toast('Ось нового блока: '+placementAxisOverride.toUpperCase());}return toast('Выбери блок на сцене');}if(b.settings?.belt)return toast('Ориентацию ремня задают опорные валы');snapshot();if(AXIAL_BLOCKS.has(b.key)){b.axis=nextAxis(axisOf(b));b.rotation=0;}else if(!window.StudioLibraryUI?.rotateState(b))b.rotation=((b.rotation||0)+1)%4;refresh();}
 function setTool(t){if(t==='build'&&byKey[activeBlock]?.id==='create:belt')t='belt';tool=t;if(t!=='belt'){beltStart=null;beltPreview=null;}if(t==='belt')activeBlock=byKey.belt?'belt':'create:belt';$$('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===t));scene.style.cursor=['build','belt'].includes(t)?'crosshair':'default';$('#status-message').textContent=t==='belt'?'Ремень: выбери первый вал, затем второй':t==='build'?'Нажми на сетку, чтобы добавить блок':'Готов к новым идеям';invalidate();}
@@ -151,14 +262,13 @@ function renderCatalog(){
 
 // GPU-backed scene: original block models, textured faces, depth-tested picking.
 function renderIcon(canvas,key,w,h,orientation){renderer3d?.icon(canvas,key,w,h,orientation);}
-function drawScene(){renderer3d?.render({blocks,selectedId,gridVisible,outlineVisible,hiddenLayers,hoverCell,tool,activeBlock,transformMode,sceneRevision,beltPreview,transportPackets:transportPreview.renderPackets(),processingPoses:transportPreview.processing.poses(),phases:kineticClock.phases,kineticNetwork,version:profile.minecraft,...camera});}
-const resizeObserver=new ResizeObserver(()=>{const rect=scene.getBoundingClientRect();sceneWidth=rect.width;sceneHeight=rect.height;renderer3d?.resize(sceneWidth,sceneHeight);invalidate();});
+function drawScene(){renderer3d?.render({blocks,selectedId:window.StudioBlockUI?.isInspecting()?null:selectedId,lids:window.StudioBlockUI?.lids,gridVisible,outlineVisible,hiddenLayers,hoverCell,tool,activeBlock,transformMode,sceneRevision,beltPreview,transportPackets:transportPreview.renderPackets(),processingPoses:transportPreview.processing.poses(),phases:kineticClock.phases,kineticNetwork,version:profile.minecraft,...camera});}
+const resizeObserver=new ResizeObserver(()=>{const rect=scene.getBoundingClientRect();if(!rect.width||!rect.height)return;sceneWidth=rect.width;sceneHeight=rect.height;renderer3d?.resize(sceneWidth,sceneHeight);invalidate();});
 resizeObserver.observe(scene);
-function frame(timestamp){framePending=false;const active=simulationRunning&&!document.hidden&&kineticNetwork.powered>0;if(active){if(lastAnimationTime!=null){const dt=Math.min(.25,Math.max(0,(timestamp-lastAnimationTime)/1000))*simulationRate;kineticClock.advance(dt,kineticNetwork);transportPreview.advance(dt);}lastAnimationTime=timestamp;}else lastAnimationTime=null;window.StudioTransportUI?.update(false,timestamp);drawScene();if(active)invalidate();}
+function frame(timestamp){framePending=false;const active=simulationRunning&&!document.hidden&&(kineticNetwork.powered>0||transportPreview.passive);if(active){if(lastAnimationTime!=null){const dt=Math.min(.25,Math.max(0,(timestamp-lastAnimationTime)/1000))*simulationRate;kineticClock.advance(dt,kineticNetwork);transportPreview.advance(dt);}lastAnimationTime=timestamp;}else lastAnimationTime=null;window.StudioTransportUI?.update(false,timestamp);window.StudioBlockUI?.update();if(window.StudioFlowUI?.active())window.StudioFlowUI.update(timestamp);else drawScene();if(active)invalidate();}
 document.addEventListener('visibilitychange',()=>{lastAnimationTime=null;invalidate();});
-function hitBlock(x,y){const id=renderer3d?.hit(x,y);return blocks.find(b=>b.id===id)||null;}
 function groundCell(x,y){return renderer3d?.groundCell(x,y)||{x:0,y:1,z:0};}
-function placementAt(x,y){const pick=renderer3d?.pick(x,y),target=blocks.find(b=>b.id===pick?.id);const cell=target?adjacentCell(target,pick.normal):groundCell(x,y);const axis=placementAxisOverride||placementAxis(activeBlock,target,pick?.normal||{x:0,y:1,z:0});return {...cell,...(axis?{axis}:{})};}
+function placementAt(x,y,pick=renderer3d?.pick(x,y)){const target=transportPreview.blocks.get(pick?.id);const cell=target?adjacentCell(target,pick.normal):groundCell(x,y);const axis=placementAxisOverride||placementAxis(activeBlock,target,pick?.normal||{x:0,y:1,z:0});return {...cell,...(axis?{axis}:{})};}
 
 let pointerStart=null,dragged=false;
 scene.tabIndex=0;
@@ -169,86 +279,360 @@ function transformBlock(start,steps){
   else{next=window.StudioBehavior.rotatedBlock(start.block,byKey[b.key],start.handle.axis,steps);if(!next){if(!start.warned)toast('У этого блока нет состояния для поворота вокруг '+start.handle.axis.toUpperCase());start.warned=true;return;}}
   if(JSON.stringify(b)===JSON.stringify(next))return;if(!start.saved){snapshot();start.saved=true;}Object.assign(b,next);refresh();
 }
-function showControlHint(control,event){const hint=$('#block-control-hint');hint.hidden=!control;if(!control)return;const b=blocks.find(b=>b.id===control.id),filter=b?.settings?.filter;hint.textContent=control.kind==='speed'?`Скорость: ${b?.kinetics?.rpm??32} RPM · ЛКМ / колесо`:`Фильтр: ${filter?.item||'любой предмет'} · ЛКМ / колесо`;const viewport=$('#viewport').getBoundingClientRect();hint.style.left=Math.max(8,Math.min(event.clientX-viewport.left+16,viewport.width-245))+'px';hint.style.top=Math.max(52,Math.min(event.clientY-viewport.top+14,viewport.height-55))+'px';}
+function showControlHint(control,event,target){
+  const hint=$('#block-control-hint'),api=window.StudioBlockControls;
+  let message='';
+  if(control){
+    const b=transportPreview.blocks.get(control.id),def=byKey[b?.key],spec=api.filterSpec(def?.id);
+    if(control.kind==='speed')message='Скорость '+(b?.kinetics?.rpm??32)+' RPM · ЛКМ / колесо';
+    else if(spec)message=spec.label+' · '+api.describeFilter(api.readFilter(b,spec.sided?control.side:null))+(spec.count?' · ЛКМ / колесо':' · ЛКМ');
+  }else if(target)message=window.StudioBlockUI?.hint(target);
+  hint.hidden=!message;if(!message)return;
+  hint.textContent=message;
+  const viewport=$('#viewport').getBoundingClientRect();
+  hint.style.left=Math.max(8,Math.min(event.clientX-viewport.left+16,viewport.width-hint.offsetWidth-8))+'px';
+  hint.style.top=Math.max(52,Math.min(event.clientY-viewport.top+14,viewport.height-hint.offsetHeight-9))+'px';
+}
 function beltClick(hit){if(!hit||!window.StudioBelts.isBeltAnchor(hit,byKey))return toast('Выбери обычный вал; оси обоих валов должны совпадать');const start=blocks.find(b=>b.id===beltStart);if(!start){beltStart=hit.id;selectedId=hit.id;beltPreview=null;updateSelection();invalidate();return toast('Первый вал выбран. Теперь нажми на второй вал.');}try{const plan=window.StudioBelts.planBelt(start,hit,blocks,byKey),result=window.StudioBelts.applyBeltPlan(plan,blocks,nextId,byKey);snapshot();blocks=result.blocks;nextId=result.nextId;selectedId=hit.id;beltStart=null;beltPreview=null;refresh();toast(`Ремень натянут: ${plan.length} блоков`);}catch(error){toast(error.message);}}
 scene.addEventListener('pointerdown',e=>{if(pointerMode(e.button)==null||pointerStart)return;e.preventDefault();scene.focus({preventScroll:true});const rect=scene.getBoundingClientRect(),control=e.button===0?renderer3d?.pickControl(e.clientX-rect.left,e.clientY-rect.top):null,handle=e.button===0&&!control&&tool!=='belt'?renderer3d?.pickGizmo(e.clientX-rect.left,e.clientY-rect.top):null,selected=blocks.find(b=>b.id===selectedId);scene.setPointerCapture(e.pointerId);pointerStart={pointerId:e.pointerId,x:e.clientX,y:e.clientY,localX:e.clientX-rect.left,localY:e.clientY-rect.top,yaw:camera.yaw,pitch:camera.pitch,target:{...camera.target},mode:control?'control':pointerMode(e.button,!!(handle&&selected)),control,handle,block:handle&&selected?structuredClone(selected):null};renderer3d?.gizmo?.setHover(handle);showControlHint(null,e);scene.style.cursor=e.button===0?(handle?'move':'pointer'):'grabbing';dragged=false;});
-scene.addEventListener('pointermove',e=>{const rect=scene.getBoundingClientRect();if(pointerStart){const dx=e.clientX-pointerStart.x,dy=e.clientY-pointerStart.y;if(Math.abs(dx)+Math.abs(dy)>4)dragged=true;if(dragged){if(pointerStart.mode==='transform'){const steps=renderer3d.dragGizmo(pointerStart.handle,pointerStart.localX,pointerStart.localY,e.clientX-rect.left,e.clientY-rect.top);transformBlock(pointerStart,steps);}else if(pointerStart.mode==='pan')camera.target=renderer3d.panFrom(pointerStart.target,dx,dy);else if(pointerStart.mode==='orbit'){camera.yaw=pointerStart.yaw-dx*.008;camera.pitch=Math.max(.2,Math.min(1.25,pointerStart.pitch+dy*.005));}invalidate();}}else{renderer3d?.hoverModel(e.clientX-rect.left,e.clientY-rect.top);const control=renderer3d?.hoverControl(e.clientX-rect.left,e.clientY-rect.top),handle=control||tool==='belt'?null:renderer3d?.hoverGizmo(e.clientX-rect.left,e.clientY-rect.top);if(control)renderer3d?.hoverGizmo(null);showControlHint(control,e);scene.style.cursor=control||handle?'pointer':['build','belt'].includes(tool)?'crosshair':'default';if(tool==='build'){hoverCell=handle||control?null:placementAt(e.clientX-rect.left,e.clientY-rect.top);invalidate();}else if(tool==='belt'&&beltStart!=null){const start=blocks.find(b=>b.id===beltStart),target=hitBlock(e.clientX-rect.left,e.clientY-rect.top);beltPreview=null;if(start&&target)try{beltPreview=window.StudioBelts.planBelt(start,target,blocks,byKey);}catch{}invalidate();}}});
+scene.addEventListener('pointermove',e=>{
+  const rect=scene.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+  if(pointerStart){
+    const dx=e.clientX-pointerStart.x,dy=e.clientY-pointerStart.y;
+    if(Math.abs(dx)+Math.abs(dy)>4)dragged=true;
+    if(dragged){
+      if(pointerStart.mode==='transform'){
+        const steps=renderer3d.dragGizmo(pointerStart.handle,pointerStart.localX,pointerStart.localY,x,y);
+        transformBlock(pointerStart,steps);
+      }else if(pointerStart.mode==='pan'&&renderer3d)camera.target=renderer3d.panFrom(pointerStart.target,dx,dy);
+      else if(pointerStart.mode==='orbit'){
+        camera.yaw=pointerStart.yaw-dx*.008;camera.pitch=Math.max(.08,Math.min(Math.PI/2,pointerStart.pitch+dy*.005));
+      }
+      invalidate();
+    }
+    return;
+  }
+  const pick=renderer3d?.pick(x,y),target=transportPreview.blocks.get(pick?.id);
+  renderer3d?.hoverModel(x,y,pick);
+  const control=renderer3d?.hoverControl(x,y,pick),handle=control||tool==='belt'?renderer3d?.hoverGizmo(null):renderer3d?.hoverGizmo(x,y);
+  showControlHint(control,e,!handle&&tool==='select'?target:null);
+  scene.style.cursor=control||handle?'pointer':['build','belt'].includes(tool)?'crosshair':'default';
+  if(tool==='build'){
+    hoverCell=handle||control?null:placementAt(x,y,pick);invalidate();
+  }else if(tool==='belt'&&beltStart!=null){
+    const start=transportPreview.blocks.get(beltStart);beltPreview=null;
+    if(start&&target)try{beltPreview=window.StudioBelts.planBelt(start,target,blocks,byKey);}catch{}
+    invalidate();
+  }
+});
 scene.addEventListener('pointerup',e=>{
-  if(!pointerStart||e.pointerId!==pointerStart.pointerId)return;const start=pointerStart,mode=start.mode;pointerStart=null;scene.style.cursor=tool==='build'?'crosshair':'default';if(mode==='control'){if(!dragged)window.StudioControlUI?.open(start.control,{x:e.clientX,y:e.clientY});return;}if(mode==='transform'){if(!dragged)transformBlock(start,handleClickStep(start.handle,e.shiftKey));return;}if(dragged||mode==='pan'||mode==='orbit')return;const rect=scene.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,hit=hitBlock(x,y);
+  if(!pointerStart||e.pointerId!==pointerStart.pointerId)return;const start=pointerStart,mode=start.mode;pointerStart=null;scene.style.cursor=tool==='build'?'crosshair':'default';if(dragged&&(mode==='pan'||mode==='orbit'))scheduleSave();if(mode==='control'){if(!dragged)window.StudioControlUI?.open(start.control,{x:e.clientX,y:e.clientY});return;}if(mode==='transform'){if(!dragged)transformBlock(start,handleClickStep(start.handle,e.shiftKey));return;}if(dragged||mode==='pan')return;
+  const rect=scene.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,pick=renderer3d?.pick(x,y),hit=transportPreview.blocks.get(pick?.id);
+  if(mode==='orbit'){
+    if(tool==='belt'&&beltStart!=null){beltStart=beltPreview=null;selectedId=null;updateSelection();invalidate();return;}
+    window.StudioBlockUI?.open(hit,pick,{x:e.clientX,y:e.clientY});return;
+  }
   if(tool==='belt'){beltClick(hit);return;}if(tool==='build'){
     if(hit&&window.StudioBelts.isBelt(hit,byKey)&&window.StudioBelts.isBeltAnchor({key:activeBlock},byKey)){if(hit.properties?.part!=='middle')return toast('В этом сегменте уже есть вал');snapshot();Object.assign(hit,window.StudioBelts.installPulley(hit,byKey));selectedId=hit.id;refresh();return toast('Вал установлен в ремень');}
-    const cell=placementAt(x,y);
+    if(blocks.length>=Projects.MAX_BLOCKS)return toast('Достигнут лимит в 15 000 блоков');
+    const cell=placementAt(x,y,pick);
     if(Math.abs(cell.x)>32||Math.abs(cell.z)>32||cell.y<0||cell.y>32)return toast('Рабочая область: X/Z от −32 до 32, Y от 0 до 32');
     if(blocks.some(b=>b.x===cell.x&&b.y===cell.y&&b.z===cell.z))return toast('Эта ячейка уже занята');
-    snapshot();const b=addBlock(activeBlock,cell.x,cell.y,cell.z,cell.axis);b.properties=window.StudioBlockControls.orientPlacement(byKey[activeBlock],renderer3d?.pick(x,y)?.normal||{x:0,y:1,z:0},placementProperties,placementManualProperties);b.manualProperties=[...placementManualProperties];b.autoConnect=placementAutoConnect;selectedId=b.id;hoverCell=null;refresh();
+    snapshot();const b=addBlock(activeBlock,cell.x,cell.y,cell.z,cell.axis);b.properties=window.StudioBlockControls.orientPlacement(byKey[activeBlock],pick?.normal||{x:0,y:1,z:0},placementProperties,placementManualProperties);b.manualProperties=[...placementManualProperties];b.autoConnect=placementAutoConnect;selectedId=b.id;hoverCell=null;refresh();
   }else if(hit){selectBlock(hit);}else{selectedId=null;updateSelection();invalidate();}
 });
 function stopPointer(){pointerStart=null;scene.style.cursor=tool==='build'?'crosshair':'default';}
 scene.addEventListener('pointercancel',stopPointer);scene.addEventListener('lostpointercapture',stopPointer);scene.addEventListener('pointerleave',()=>{hoverCell=null;if(!pointerStart){renderer3d?.hoverGizmo(null);renderer3d?.hoverControl(null);renderer3d?.hoverModel(null);$('#block-control-hint').hidden=true;}invalidate();});scene.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault();});scene.addEventListener('contextmenu',e=>e.preventDefault());
-scene.addEventListener('wheel',e=>{e.preventDefault();const rect=scene.getBoundingClientRect(),control=renderer3d?.pickControl(e.clientX-rect.left,e.clientY-rect.top);if(control&&window.StudioControlUI?.scroll(control,e))return;zoom(camera.zoom*Math.exp(-e.deltaY*.001));},{passive:false});
-function zoom(value){camera.zoom=Math.max(.35,Math.min(2.5,value));$('#zoom-label').textContent=`${Math.round(camera.zoom*100)}%`;invalidate();}
-function resetCamera(){camera.yaw=-.68;camera.pitch=.53;camera.target={x:0,y:1.35,z:0};zoom(1);}
-
+scene.addEventListener('wheel',e=>{
+  e.preventDefault();const rect=scene.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,control=renderer3d?.pickControl(x,y);
+  if(control&&window.StudioControlUI?.scroll(control,e))return;
+  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?rect.height:1);
+  camera=window.StudioInteraction.zoomAt(camera,camera.zoom*Math.exp(-delta*.001),x,y,rect.width,rect.height);zoom(camera.zoom);
+},{passive:false});
+function zoom(value){
+  camera.zoom=window.StudioInteraction.clampZoom(value);$('#zoom-label').textContent=Math.round(camera.zoom*100)+'%';
+  invalidate();scheduleSave();
+}
+function resetCamera(){camera=window.StudioInteraction.defaultCamera();zoom(1);}
+function fitScene(){
+  if(!blocks.length)return resetCamera();
+  const rect=scene.getBoundingClientRect(),fit=window.StudioInteraction.fitCamera(blocks,hiddenLayers,camera,rect.width,rect.height,byKey);
+  if(!fit)return toast('Нет видимых блоков. Включи нужные слои.');
+  camera=fit;zoom(camera.zoom);
+}
+function focusBlock(b){
+  if(!b)return;
+  hiddenLayers.delete(b.y);renderLayers();setTool('select');selectBlock(b);
+  camera.target={x:b.x,y:b.y+.5,z:b.z};zoom(Math.max(1.45,camera.zoom));
+}
 $('#search').addEventListener('input',renderCatalog);
 $$('[data-mod]').forEach(b=>b.addEventListener('click',()=>{modFilter=b.dataset.mod;$$('[data-mod]').forEach(el=>el.classList.toggle('active',el===b));renderCatalog();}));
 $$('[data-category]').forEach(b=>b.addEventListener('click',()=>{categoryFilter=b.dataset.category;$$('[data-category]').forEach(el=>el.classList.toggle('active',el===b));renderCatalog();}));
 $('#reset-filter').onclick=()=>{modFilter=categoryFilter='all';$('#search').value='';$$('[data-mod]').forEach(b=>b.classList.toggle('active',b.dataset.mod==='all'));$$('[data-category]').forEach(b=>b.classList.toggle('active',b.dataset.category==='all'));renderCatalog();};
 $$('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));$('#undo').onclick=undo;$('#redo').onclick=redo;$('#delete').onclick=deleteSelected;$('#rotate').onclick=rotateSelected;
-$('#zoom-in').onclick=()=>zoom(camera.zoom+.1);$('#zoom-out').onclick=()=>zoom(camera.zoom-.1);$('#fit').onclick=resetCamera;$('#orientation').onclick=resetCamera;
-function setGrid(value){gridVisible=value;$('#grid-toggle').classList.toggle('active',value);$('#grid-check').checked=value;invalidate();}
-$('#grid-toggle').onclick=()=>setGrid(!gridVisible);$('#grid-check').onchange=e=>setGrid(e.target.checked);$('#outline').onchange=e=>{outlineVisible=e.target.checked;invalidate();};
-$('#light-toggle').onclick=()=>{$('#viewport').classList.toggle('daylight');$('#light-toggle').classList.toggle('active');invalidate();};
+$('#zoom-in').onclick=()=>zoom(camera.zoom*1.15);$('#zoom-out').onclick=()=>zoom(camera.zoom/1.15);$('#fit').onclick=fitScene;$('#orientation').onclick=resetCamera;
+const prefKey='create-studio-settings';
+function savePreferences(){
+  try{localStorage.setItem(prefKey,JSON.stringify({grid:gridVisible,outline:outlineVisible,daylight:$('#viewport').classList.contains('daylight'),rate:simulationRate}));}catch{}
+}
+function setGrid(value){
+  gridVisible=value;$('#grid-toggle').classList.toggle('active',value);$('#grid-check').checked=value;savePreferences();invalidate();
+}
+function setOutline(value){outlineVisible=value;$('#outline').checked=value;savePreferences();invalidate();}
+function setDaylight(value){
+  $('#viewport').classList.toggle('daylight',value);$('#light-toggle').classList.toggle('active',value);savePreferences();invalidate();
+}
+function loadPreferences(){
+  try{
+    const prefs=JSON.parse(localStorage.getItem(prefKey)||'{}');
+    if([.25,.5,1,2].includes(prefs.rate)){simulationRate=prefs.rate;$('#simulation-rate').value=String(simulationRate);}
+    setGrid(prefs.grid!==false);setOutline(prefs.outline!==false);setDaylight(prefs.daylight===true);
+  }catch{}
+}
+$('#grid-toggle').onclick=()=>setGrid(!gridVisible);$('#grid-check').onchange=e=>setGrid(e.target.checked);
+$('#outline').onchange=e=>setOutline(e.target.checked);
+$('#light-toggle').onclick=()=>setDaylight(!$('#viewport').classList.contains('daylight'));
 ['x','y','z'].forEach(a=>$(`#pos-${a}`).onchange=e=>{const b=blocks.find(b=>b.id===selectedId);if(!b)return;if(b.settings?.belt){e.target.value=b[a];return toast('Сними ремень перед переносом опорных валов');}const value=Number(e.target.value);if(!Number.isInteger(value)||value< (a==='y'?0:-32)||value>32){e.target.value=b[a];return toast('Введи целую координату в пределах рабочей области');}if(blocks.some(other=>other.id!==b.id&&['x','y','z'].every(axis=>other[axis]===(axis===a?value:b[axis])))){e.target.value=b[a];return toast('В этой позиции уже есть блок');}snapshot();b[a]=value;refresh();});
 $('#direction').onchange=e=>{const b=blocks.find(b=>b.id===selectedId);if(!b)return;snapshot();b.rotation=['north','east','south','west'].indexOf(e.target.value);refresh();};
 $('#block-axis').onchange=e=>{const b=blocks.find(b=>b.id===selectedId);if(b){if(!AXIAL_BLOCKS.has(b.key)||e.target.value==='auto')return;snapshot();b.axis=e.target.value;b.rotation=0;refresh();}else{placementAxisOverride=e.target.value==='auto'?null:e.target.value;if(hoverCell)hoverCell.axis=placementAxisOverride||'y';updateSelection();invalidate();}};
-$('#save').onclick=()=>persist(true);
+$('#save').onclick=saveCurrent;
 
-function showModal(title,content,eyebrow='CREATE STUDIO'){ $('#modal-title').textContent=title;$('#modal-eyebrow').textContent=eyebrow;$('#modal-body').innerHTML=content;if(!$('#modal').open)$('#modal').showModal(); }
+function showModal(title,content,eyebrow='CREATE STUDIO'){ $('#modal').classList.remove('recipe-dialog','flow-dialog','item-dialog','inventory-dialog','profile-dialog','report-dialog','inventory-east','inventory-west');$('#modal-title').textContent=title;$('#modal-eyebrow').textContent=eyebrow;$('#modal-body').innerHTML=content;if(!$('#modal').open)$('#modal').showModal(); }
 function closeModal(){$('#modal').close();}
 $('#modal-close').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const r=$('#modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}});
-function showProfile(){
-  if(window.StudioLibraryUI)return window.StudioLibraryUI.showProfile();
-  showModal('Профиль сборки',`<p class="modal-description">Версии игры и модов, с которыми будет связан проект.</p><div class="modal-columns"><label class="modal-field">Minecraft<select id="mc-version"><option>1.20.1</option><option>1.21.1</option></select></label><label class="modal-field">Загрузчик<select id="loader-version" disabled><option>${profile.loader}</option></select></label></div><label class="modal-field">Create<select id="create-version" disabled><option>${profile.create}</option></select></label><div class="category-heading"><span>ВЫБРАННЫЕ АДДОНЫ</span><span>ДЕМОНСТРАЦИЯ</span></div><label class="addon-option"><input type="checkbox" value="railways" ${profile.addons.includes('railways')?'checked':''}><span>Create: Steam ’n’ Rails<small>Железные дороги и поезда</small></span><span>МАКЕТ</span></label><label class="addon-option"><input type="checkbox" value="addition" ${profile.addons.includes('addition')?'checked':''}><span>Create Crafts & Additions<small>Электричество и новые механизмы</small></span><span>МАКЕТ</span></label><div class="modal-note">Модели Create и Minecraft загружены из установленных сборок 1.20.1 и 1.21.1. При смене версии меняется набор ресурсов. Аддоны пока представлены настройками: их ресурсы и совместимость ещё не подключены.</div><div class="modal-actions"><button class="secondary-button" id="profile-cancel">Отмена</button><button class="primary-button" id="profile-apply">Применить профиль</button></div>`,'ОКРУЖЕНИЕ ПРОЕКТА');
-  $('#mc-version').value=profile.minecraft;
-  $('#mc-version').onchange=e=>{const legacy=e.target.value==='1.20.1';$('#loader-version').innerHTML=`<option>${legacy?'Forge':'NeoForge'}</option>`;$('#create-version').innerHTML=`<option>${globalThis.CREATE_ASSETS?.packs?.[e.target.value]?.createVersion||'6.0'}</option>`;};
-  $('#profile-cancel').onclick=closeModal;$('#profile-apply').onclick=()=>{profile={minecraft:$('#mc-version').value,loader:$('#loader-version').value,create:$('#create-version').value,addons:$$('.addon-option input:checked').map(i=>i.value)};refresh();renderCatalog();closeModal();toast('Профиль сохранён. Подключены модели Create '+profile.create);};
-}
+function showProfile(){window.StudioLibraryUI?.showProfile();}
 $('#profile').onclick=showProfile;$('#profile-rail').onclick=showProfile;
 function download(data,name,type='application/json'){const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
-function downloadProject(){download(JSON.stringify(projectData(),null,2),`${projectName.replace(/[<>:"/\\|?*]/g,'_')}.createstudio.json`);toast('Файл проекта скачан');}
+async function saveText(name,kind,data){
+  try{
+    if(window.studioDesktop?.saveDocument)return await window.studioDesktop.saveDocument({name,kind,data});
+    const csv=kind==='materials',svg=kind==='diagram';download(data,name.replace(/[<>:"/\\|?*]/g,'_')+(svg?'.svg':csv?'.csv':'.createstudio.json'),svg?'image/svg+xml':csv?'text/csv;charset=utf-8':'application/json');return true;
+  }catch(error){showError(error);return false;}
+}
+async function downloadProject(){
+  if(!await saveText(projectName,'project',JSON.stringify(projectData(false),null,2)))return false;
+  closeModal();toast(window.studioDesktop?'Файл проекта сохранён':'Передано на скачивание');return true;
+}
+async function downloadRecovery(){
+  try{
+    const raw=workspace?.blocked?localStorage.getItem('create-studio-project-v1'):workspace?.recovery();
+    if(raw==null)throw Error('Нет доступной копии.');
+    if(await saveText('Восстановление','project',raw))closeModal();
+  }catch(error){showError(error);}
+}
+$('#autosave').onclick=()=>saveError&&!projectFolder?downloadProject():saveCurrent();
 $('#export').onclick=()=>{
-  showModal('Экспорт конструкции',`<p class="modal-description">В файл попадут все поставленные блоки, включая скрытые слои и блоки без модели. Фильтры каталога не влияют на экспорт.</p><label class="modal-field">Формат<select id="export-format"><option value="nbt">Схематика Create (.nbt)</option><option value="project">Проект Create Studio (.createstudio.json)</option></select></label><div class="help-row"><span>Блоков в проекте</span><strong>${blocks.length}</strong></div><div class="help-row"><span>Профиль</span><span>Minecraft ${profile.minecraft} · ${profile.loader}</span></div><div class="modal-note">NBT сохраняет ID, координаты и состояния. Сохраняются скорость творческого двигателя, простые предметные фильтры и связи ремня. Инвентари, сущности и программы пока не поддерживаются. Для загрузки в игре нужны те же моды. Файл положить в папку schematics сборки.</div><div class="modal-actions"><button class="secondary-button" id="export-cancel">Отмена</button><button class="primary-button" id="export-download">Скачать</button></div>`,'ИЗ МАСТЕРСКОЙ — В МИР');
-  $('#export-cancel').onclick=closeModal;$('#export-download').onclick=async()=>{if($('#export-format').value==='project'){downloadProject();closeModal();return;}const button=$('#export-download');button.disabled=true;try{window.StudioBehavior.reconcileBlocks(blocks,byKey);const result=await window.StudioSchematic.exportSchematic(blocks.map(b=>({...b,properties:renderer3d?.externalState(b)||b.properties})),byKey,profile.minecraft);if(window.studioDesktop?.saveSchematic){const saved=await window.studioDesktop.saveSchematic({name:projectName,bytes:result.bytes});if(!saved){button.disabled=false;return;}}else download(result.bytes,projectName.replace(/[<>:"/\\|?*]/g,'_')+'.nbt','application/octet-stream');closeModal();toast(`Экспортировано ${result.count} ${plural(result.count)} в .nbt`);}catch(error){toast(error.message);button.disabled=false;}};
+  showModal('Экспорт конструкции',`<p class="modal-description">В файл попадут все поставленные блоки, включая скрытые слои и блоки без модели. Фильтры каталога не влияют на экспорт.</p><label class="modal-field">Формат<select id="export-format"><option value="nbt">Схематика Create (.nbt)</option><option value="project">Проект Create Studio (.createstudio.json)</option></select></label><div class="help-row"><span>Блоков в проекте</span><strong>${blocks.length}</strong></div><div class="help-row"><span>Профиль</span><span>Minecraft ${profile.minecraft} · ${profile.loader}</span></div><div class="modal-note">NBT сохраняет ID, координаты и состояния. Сохраняются скорость творческого двигателя, предметные фильтры и их списки и связи ремня. Инвентари, сущности и программы пока не поддерживаются. Для загрузки в игре нужны те же моды. Файл положить в папку schematics сборки.</div><div class="modal-actions"><button class="secondary-button" id="export-cancel">Отмена</button><button class="primary-button" id="export-download">Сохранить</button></div>`,'ИЗ МАСТЕРСКОЙ — В МИР');
+  $('#export-cancel').onclick=closeModal;
+  if(projectFolder){
+    const option=new Option('В папку проекта · exports / .nbt','folder');
+    $('#export-format').prepend(option);$('#export-format').value='folder';
+  }
+  $('#export-download').onclick=async()=>{
+    const format=$('#export-format').value;
+    if(format==='project'){await downloadProject();return;}
+    const button=$('#export-download');button.disabled=true;
+    const job=window.StudioLoading?.begin('Сборка схематики',{delay:250});
+    try{
+      window.StudioBehavior.reconcileBlocks(blocks,byKey);
+      const result=await window.StudioSchematic.exportSchematic(blocks.map(b=>({...b,properties:renderer3d?.externalState(b)||b.properties})),byKey,profile.minecraft);
+      if(format==='folder')await exportToFolder(projectName,'nbt',result.bytes);
+      else if(window.studioDesktop?.saveSchematic){
+        job?.finish();
+        if(!await window.studioDesktop.saveSchematic({name:projectName,bytes:result.bytes}))return;
+      }else download(result.bytes,projectName.replace(/[<>:"/\\|?*]/g,'_')+'.nbt','application/octet-stream');
+      closeModal();if(format!=='folder')toast('Экспортировано '+result.count+' '+plural(result.count)+' в .nbt');
+    }catch(error){job?.cancel();showError(error);}
+    finally{button.disabled=false;job?.finish();}
+  };
 };
-function newProject(){showModal('Новый проект',`<p class="modal-description">Текущий проект останется в списке проектов в этом браузере.</p><label class="modal-field">Название проекта<input id="new-name" placeholder="Например, ферма железа" maxlength="100"></label><label class="modal-field">Начальная сцена<select id="new-template"><option value="empty">Пустая площадка</option><option value="demo">Андезитовая мастерская</option></select></label><div class="modal-actions"><button class="secondary-button" id="new-cancel">Отмена</button><button class="primary-button" id="new-create">Создать проект</button></div>`,'НАЧАЛО ЧЕГО-ТО БОЛЬШОГО');$('#new-cancel').onclick=closeModal;$('#new-create').onclick=()=>{archiveCurrent();kineticClock.reset();transportPreview.reset();simulationRunning=false;lastAnimationTime=null;projectName=$('#new-name').value.trim()||'Новый механизм';if($('#new-template').value==='demo')demo();else{blocks=[];nextId=1;selectedId=null;for(let x=-3;x<=3;x++)for(let z=-2;z<=2;z++)addBlock('stone',x,0,z);}history=[];future=[];hiddenLayers.clear();resetCamera();refresh();closeModal();toast('Новый проект создан');};}
+function newProject(){
+  showModal('Новый проект',`<p class="modal-description">Текущий проект останется в «Моих проектах». Можно использовать одинаковые названия.</p>
+    <label class="modal-field">Название проекта<input id="new-name" placeholder="Например, ферма железа" maxlength="100"></label>
+    <label class="modal-field">Начальная сцена<select id="new-template"><option value="empty">С чистого листа</option><option value="platform">Каменная площадка 7 × 5</option><option value="demo">Линия железных листов · пресс</option><option value="cutting">Распил андезита · умный жёлоб и пила</option></select></label>
+    <div class="modal-actions"><button class="secondary-button" id="new-cancel">Отмена</button><button class="primary-button" id="new-create">Создать проект</button></div>`,'МАСТЕРСКАЯ');
+  $('#new-cancel').onclick=closeModal;$('#new-name').focus();
+  $('#new-name').onkeydown=e=>{if(e.key==='Enter')$('#new-create').click();};
+  $('#new-create').onclick=()=>{
+    const template=$('#new-template').value;
+    switchProject(Projects.newProject($('#new-name').value.trim()||(template==='demo'?'Линия железных листов':template==='cutting'?'Распил андезита':'Новый механизм'),profile,template),'Новый проект создан');
+  };
+}
 $('#new-project').onclick=newProject;
-function archiveCurrent(){try{const projects=JSON.parse(localStorage.getItem('create-studio-archive')||'[]').filter(p=>p.name!==projectName);projects.unshift(projectData());localStorage.setItem('create-studio-archive',JSON.stringify(projects.slice(0,8)));}catch{toast('Не удалось сохранить архив. Скачай текущий проект.');}}
-function showProjectMenu(){showModal('Проект',`<button class="project-item" id="menu-new"><strong>Новый проект</strong><small>Пустая сцена или демонстрационный механизм</small></button><button class="project-item" id="menu-open"><strong>Открыть файл проекта</strong><small>Формат .createstudio.json</small></button><button class="project-item" id="menu-download"><strong>Скачать текущий проект</strong><small>Локальная копия конструкции и профиля</small></button><button class="project-item" id="menu-rename"><strong>Переименовать проект</strong><small>Дай своей идее имя</small></button>`);$('#menu-new').onclick=newProject;$('#menu-download').onclick=()=>{downloadProject();closeModal();};$('#menu-open').onclick=()=>{const input=document.createElement('input');input.type='file';input.accept='.json';input.onchange=async()=>{try{const data=JSON.parse(await input.files[0].text());const backup=projectData();readProject(data);try{const projects=JSON.parse(localStorage.getItem('create-studio-archive')||'[]');projects.unshift(backup);localStorage.setItem('create-studio-archive',JSON.stringify(projects.slice(0,8)));}catch{}history=[];future=[];hiddenLayers.clear();refresh();renderCatalog();closeModal();toast('Проект открыт');}catch{toast('Не удалось открыть файл. Выбери проект Create Studio версии 1.');}};input.click();};$('#menu-rename').onclick=()=>{showModal('Название проекта','<label class="modal-field">Название<input id="rename-input" maxlength="100"></label><div class="modal-actions"><button class="primary-button" id="rename-save">Сохранить</button></div>');$('#rename-input').value=projectName;$('#rename-save').onclick=()=>{projectName=$('#rename-input').value.trim()||projectName;refresh();closeModal();};};}
-$('#project-menu').onclick=showProjectMenu;$('#close-tab').onclick=e=>{e.stopPropagation();showProjectMenu();};
-$('#edit-menu').onclick=()=>{showModal('Правка',`<button class="project-item" id="edit-undo"><strong>Отменить действие</strong><small>Ctrl + Z · ${history.length} в истории</small></button><button class="project-item" id="edit-redo"><strong>Повторить действие</strong><small>Ctrl + Y · ${future.length} доступно</small></button><button class="project-item" id="edit-rotate"><strong>Повернуть выбранный блок</strong><small>R · поворот или смена оси X/Y/Z</small></button>`);$('#edit-undo').onclick=()=>{undo();closeModal();};$('#edit-redo').onclick=()=>{redo();closeModal();};$('#edit-rotate').onclick=()=>{rotateSelected();closeModal();};};
-function showHelp(){showModal('Управление мастерской',`<p class="modal-description">Выбери блок в библиотеке и нажми на площадку, чтобы добавить его. Нажми на нужную грань блока: новый появится рядом с ней. Можно строить сбоку и на весу.</p>${[['Выделение','V'],['Постройка','B'],['Запуск / пауза анимации','Пробел'],['Поворот / смена оси','R'],['Удаление блока','Delete'],['Отмена / повтор','Ctrl + Z / Y'],['Сохранить локально','Ctrl + S'],['Поиск блока','/'],['Вращение камеры','Перетаскивание ПКМ'],['Перенос камеры','Зажать среднее колесо'],['Приближение','Прокрутка колеса']].map(([a,b])=>`<div class="help-row"><span>${a}</span><kbd>${b}</kbd></div>`).join('')}<div class="modal-note">Оригинальные модели и текстуры из локальных сборок. Автосоединения можно переопределять вручную. Стрелки ±X / ±Y / ±Z и кольца вращения видны вместе сразу при выделении. Наведение подсвечивает нужную ручку. Щелчок по стрелке: 1 блок в её направлении; по кольцу: 90°. Shift — обратно. Перетаскивание — несколько шагов. Кнопка «Запустить» включает кинематический предпросмотр. Скорость источника задаётся в RPM. Рабочие циклы не обрабатывают предметы.</div>`,'ПОЗНАКОМЬСЯ С ИНСТРУМЕНТАМИ');}
+function openSchematicFile(){
+  const input=document.createElement('input');input.type='file';input.accept='.nbt';
+  input.onchange=async()=>{
+    const file=input.files[0];if(!file)return;
+    const origin=projectId,job=window.StudioLoading?.begin('Чтение схематики');
+    try{
+      if(file.size>Projects.MAX_FILE_BYTES)throw Error('Размер файла превышает 32 МБ.');
+      const result=await window.StudioImport.importSchematic(await file.arrayBuffer(),{
+        name:file.name.replace(/\.nbt$/i,'')||'Схематика',defaults:builtinBlocks,profile
+      });
+      if(origin!==projectId){job?.cancel();return;}
+      const {project,size,belts,filters,motors,warnings}=result;
+      showModal('Открыть схематику',
+        '<label class="modal-field">Новый проект<input id="import-nbt-name" maxlength="100"></label>'+
+        '<label class="modal-field">Профиль Minecraft<select id="import-nbt-version"><option>1.20.1</option><option>1.21.1</option></select></label>'+
+        '<p class="trace-total" id="import-nbt-summary"></p><div id="import-nbt-notes"></div>'+
+        '<p class="modal-note">Оригинал останется на диске. Чтобы увидеть потоки, выбери «Из 3D-модели» в дереве нового проекта.</p>'+
+        '<div class="modal-actions"><button class="secondary-button" id="nbt-cancel">Отмена</button><button class="primary-button" id="nbt-open">Открыть в 3D</button></div>',
+        'ИМПОРТ · NBT');
+      const name=$('#import-nbt-name'),version=$('#import-nbt-version');
+      name.value=project.name;version.value=project.profile.minecraft;
+      $('#import-nbt-summary').textContent=project.blocks.length+' '+plural(project.blocks.length)+' · '+size.join(' × ')+
+        ' · ремней '+belts+' · фильтров '+filters+' · моторов с настройками '+motors;
+      for(const line of warnings){
+        const p=document.createElement('p');p.className='trace-note';p.textContent=line;$('#import-nbt-notes').append(p);
+      }
+      $('#nbt-cancel').onclick=showProjectMenu;
+      $('#nbt-open').onclick=()=>{
+        project.name=name.value.trim()||project.name;
+        project.profile=Projects.projectProfile(version.value===profile.minecraft?profile:{minecraft:version.value});
+        if(switchProject(project,'Схематика открыта в новом проекте'))$('[data-panel="files"]').click();
+      };
+    }catch(error){job?.cancel();showError(error);}
+    finally{job?.finish();}
+  };
+  input.click();
+}
+function openProjectFile(){
+  const input=document.createElement('input');input.type='file';input.accept='.json';
+  input.onchange=async()=>{
+    try{
+      const file=input.files[0];if(!file)return;
+      if(file.size>Projects.MAX_FILE_BYTES)throw Error('Размер проекта превышает 32 МБ.');
+      const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+      switchProject(Projects.readProject(data,builtinBlocks,true),'Открыта независимая копия проекта');
+    }catch(error){showError(error);}
+  };
+  input.click();
+}
+function renameProject(){
+  showModal('Название проекта','<label class="modal-field">Название<input id="rename-input" maxlength="100"></label><div class="modal-actions"><button class="primary-button" id="rename-save">Сохранить</button></div>');
+  const input=$('#rename-input');input.value=projectName;input.select();
+  input.onkeydown=e=>{if(e.key==='Enter')$('#rename-save').click();};
+  $('#rename-save').onclick=()=>{projectName=input.value.trim()||projectName;refresh();closeModal();};
+}
+function showProjectMenu(){
+  let recovery=false;
+  try{recovery=workspace?.recovery()!=null||workspace?.blocked;}catch{}
+  showModal('Проект',`<button class="project-item" id="menu-new"><strong>Новый проект</strong><small>Пустая сцена, площадка или рабочая линия</small></button>
+    <button class="project-item" id="menu-tree"><strong>Структура проекта</strong><small>3D-модель, блок-схемы и экспорт</small></button>
+    ${window.studioDesktop?.projectFolder?`<div class="folder-actions">
+      <button class="project-item" id="menu-folder-open"><strong>Открыть папку</strong><small>С файлом project.json</small></button>
+      <button class="project-item" id="menu-folder-create"><strong>Сохранить в новую папку</strong><small>Отдельные файлы модели и схем</small></button>
+      ${projectFolder?'<button class="project-item" id="menu-folder-save"><strong>Обновить папку</strong><small>Ctrl + S</small></button>':''}
+    </div>`:''}
+    <button class="project-item" id="menu-nbt"><strong>Открыть схематику .nbt</strong><small>Построить 3D-модель в новом проекте</small></button>
+    <button class="project-item" id="menu-open"><strong>Открыть файл проекта</strong><small>Независимая копия из .createstudio.json</small></button>
+    <button class="project-item" id="menu-download"><strong>Сохранить в файл</strong><small>Модель, блок-схемы и профиль в одном JSON</small></button>
+    <button class="project-item" id="menu-duplicate"><strong>Создать копию</strong><small>Сохранить исходный проект и продолжить с копией</small></button>
+    <button class="project-item" id="menu-rename"><strong>Переименовать проект</strong></button>
+    ${recovery?'<button class="project-item" id="menu-recovery"><strong>Сохранить исходные данные</strong><small>Копия после ошибки восстановления</small></button>':''}`);
+  $('#menu-nbt').onclick=openSchematicFile;
+  $('#menu-new').onclick=newProject;$('#menu-download').onclick=downloadProject;$('#menu-open').onclick=openProjectFile;$('#menu-rename').onclick=renameProject;
+  $('#menu-tree').onclick=()=>{closeModal();$('[data-panel="files"]').click();};
+  for(const action of ['open','create','save']){
+    const button=$('#menu-folder-'+action);if(button)button.onclick=()=>folderAction(action);
+  }
+  $('#menu-duplicate').onclick=()=>switchProject({...projectData(false),name:projectName.slice(0,91)+' — копия',projectId:Projects.newId()},'Открыта копия проекта');
+  if(recovery)$('#menu-recovery').onclick=downloadRecovery;
+}
+$('#project-menu').onclick=showProjectMenu;$('#tree-toggle').onclick=()=>$('[data-panel="files"]').click();
+$('#edit-menu').onclick=()=>{if(window.StudioFlowUI?.active())return window.StudioFlowUI.editMenu();showModal('Правка',`<button class="project-item" id="edit-undo"><strong>Отменить действие</strong><small>Ctrl + Z · ${history.length} в истории</small></button><button class="project-item" id="edit-redo"><strong>Повторить действие</strong><small>Ctrl + Y · ${future.length} доступно</small></button><button class="project-item" id="edit-rotate"><strong>Повернуть выбранный блок</strong><small>R · поворот или смена оси X/Y/Z</small></button>`);$('#edit-undo').onclick=()=>{undo();closeModal();};$('#edit-redo').onclick=()=>{redo();closeModal();};$('#edit-rotate').onclick=()=>{rotateSelected();closeModal();};};
+function showHelp(){
+  const rows=[
+    ['Открыть сундук, хранилище или механизм','Щелчок ПКМ'],
+    ['Настроить фильтр или скорость','ЛКМ по квадратику'],
+    ['Повернуть камеру','Зажать ПКМ'],
+    ['Перенести камеру','Зажать колёсико'],
+    ['Масштаб под курсором','Колёсико'],
+    ['Вписать конструкцию / приблизить выбранное','F / Shift + F'],
+    ['Выделение / постройка','V / B'],['Запуск или пауза','Пробел'],
+    ['Поворот или смена оси','R'],['Удалить выбранное','Delete'],
+    ['Отменить / повторить','Ctrl + Z / Y'],['Сохранить в подключённую папку или локально','Ctrl + S'],
+    ['Сохранить копию в файл','Ctrl + Shift + S'],['Найти блок','/'],['Отменить текущий инструмент','Esc']
+  ];
+  showModal('Управление мастерской',`<p class="modal-description">Начни с шаблона «Линия железных листов» или «Распил андезита». Подай пробную партию кнопкой рядом с запуском и открой выходной сундук правой кнопкой мыши.</p>
+    <p class="modal-description">«По рецепту» рассчитает расход сырья и разложит этапы на новом листе. В «Блок-схемах» выбери «Из 3D-модели», чтобы увидеть путь предметов или передачу вращения. Соединяй выходы и входы за цветные точки. Двойной щелчок по связанному этапу вернёт к блоку.</p>
+    ${rows.map(([a,b])=>'<div class="help-row"><span>'+a+'</span><kbd>'+b+'</kbd></div>').join('')}
+    <div class="modal-note">Стрелки переносят блок на одну ячейку, кольца поворачивают его на 90°. Shift меняет направление. Для конвейера поставь два параллельных вала и выбери их инструментом ремня. Фильтр пилы выбирает результат распила, фильтр жёлоба — входящие предметы.</div>`,'МАСТЕРСКАЯ');
+}
 $('#help-menu').onclick=showHelp;$('#guide').onclick=showHelp;
-$('#view-menu').onclick=()=>{showModal('Вид редактора',`<button class="project-item" id="view-reset"><strong>Вписать конструкцию</strong><small>Вернуть начальный ракурс и масштаб</small></button><button class="project-item" id="view-grid"><strong>${gridVisible?'Скрыть':'Показать'} сетку</strong><small>Сетка строительной площадки</small></button><button class="project-item" id="view-top"><strong>Вид сверху</strong><small>Удобно для планировки производства</small></button>`);$('#view-reset').onclick=()=>{resetCamera();closeModal();};$('#view-grid').onclick=()=>{setGrid(!gridVisible);closeModal();};$('#view-top').onclick=()=>{camera.pitch=1.25;camera.yaw=0;invalidate();closeModal();};};
+$('#view-menu').onclick=()=>{if(window.StudioFlowUI?.active())return window.StudioFlowUI.fit();showModal('Вид редактора',`<button class="project-item" id="view-reset"><strong>Вписать конструкцию</strong><small>Поместить видимые слои в кадр · F</small></button><button class="project-item" id="view-grid"><strong>${gridVisible?'Скрыть':'Показать'} сетку</strong><small>Сетка строительной площадки</small></button><button class="project-item" id="view-top"><strong>Вид сверху</strong><small>Удобно для планировки производства</small></button>`);$('#view-reset').onclick=()=>{fitScene();closeModal();};$('#view-grid').onclick=()=>{setGrid(!gridVisible);closeModal();};$('#view-top').onclick=()=>{camera.pitch=Math.PI/2;camera.yaw=0;fitScene();closeModal();};};
 $('#scene-mode').onclick=()=>$('#view-menu').click();
-$('#settings').onclick=()=>{showModal('Настройки',`<p class="modal-description">Create Studio · Preview 0.9.2</p><div class="modal-note">Проекты автоматически сохраняются в локальном хранилище браузера. Для резервной копии скачай файл проекта.</div><label class="addon-option"><span>Контур выделения</span><input type="checkbox" class="switch" id="settings-outline" ${outlineVisible?'checked':''}></label><label class="addon-option"><span>Строительная сетка</span><input type="checkbox" class="switch" id="settings-grid" ${gridVisible?'checked':''}></label><p class="modal-description">Рендеринг обновляется при изменении сцены. Поддерживаются экраны с высокой плотностью пикселей и системная настройка уменьшения анимации.</p>`);$('#settings-outline').onchange=e=>{outlineVisible=e.target.checked;$('#outline').checked=outlineVisible;invalidate();};$('#settings-grid').onchange=e=>setGrid(e.target.checked);};
-$$('[data-panel]').forEach(b=>b.onclick=()=>{panel=b.dataset.panel;$$('[data-panel]').forEach(el=>el.classList.toggle('active',el===b));$('#library-content').hidden=panel!=='library';$('#alternate-panel').hidden=panel==='library';$('#panel-heading').textContent={library:'Библиотека блоков',projects:'Мои проекты',materials:'Материалы'}[panel];$('#total-count').textContent=panel==='library'?catalog.length:panel==='materials'?new Set(blocks.map(b=>b.key)).size:'↗';if(panel!=='library')renderAlternatePanel();});
+$('#settings').onclick=()=>{
+  showModal('Настройки',`<p class="modal-description">Create Studio · Preview 0.10.0</p>
+    <div class="modal-note">Автосохранение хранит проекты на этом устройстве. Для резервной копии выбери «Проект → Сохранить в файл» или нажми Ctrl + Shift + S.</div>
+    <label class="addon-option"><span>Контур выделения</span><input type="checkbox" class="switch" id="settings-outline" ${outlineVisible?'checked':''}></label>
+    <label class="addon-option"><span>Строительная сетка</span><input type="checkbox" class="switch" id="settings-grid" ${gridVisible?'checked':''}></label>
+    <label class="addon-option"><span>Светлый фон сцены</span><input type="checkbox" class="switch" id="settings-light" ${$('#viewport').classList.contains('daylight')?'checked':''}></label>
+    <p class="modal-description">Эти настройки и скорость предпросмотра сохраняются для всех проектов. Положение камеры и скрытые слои запоминаются для каждой конструкции отдельно.</p>`);
+  $('#settings-outline').onchange=e=>setOutline(e.target.checked);$('#settings-grid').onchange=e=>setGrid(e.target.checked);$('#settings-light').onchange=e=>setDaylight(e.target.checked);
+};
+$$('[data-panel]').forEach(button=>button.onclick=()=>{
+  panel=button.dataset.panel;
+  if(panel==='library')window.StudioFlowUI?.model();
+  $('.library').classList.toggle('files-panel',panel==='files');
+  $$('[data-panel]').forEach(el=>el.classList.toggle('active',el===button));
+  $('#library-content').hidden=panel!=='library';
+  $('#alternate-panel').hidden=panel==='library';
+  $('#panel-heading').textContent={files:'Структура проекта',library:'Библиотека блоков',projects:'Мои проекты',materials:'Материалы'}[panel];
+  $('#total-count').textContent=panel==='library'?catalog.length:panel==='materials'?new Set(blocks.map(b=>b.key)).size:'↗';
+  if(panel!=='library')renderAlternatePanel();else renderCatalog();
+});
 function renderAlternatePanel(){
   const target=$('#alternate-panel');target.replaceChildren();
+  if(panel==='files')return window.StudioFlowUI?.renderTree(target);
   if(panel==='materials'){
     const counts=new Map();for(const b of blocks)counts.set(b.key,(counts.get(b.key)||0)+1);
-    for(const [key,n] of [...counts].sort((a,b)=>b[1]-a[1])){const def=byKey[key],row=document.createElement('div');row.className='material-row';const dot=document.createElement('span');dot.className='material-dot';dot.style.background=def.color;const label=document.createElement('span');label.textContent=def.name;const count=document.createElement('strong');count.textContent=n;row.append(dot,label,count);target.append(row);}
-    const button=document.createElement('button');button.className='secondary-button';button.style.marginTop='18px';button.textContent='Скачать список (.csv)';button.onclick=()=>download('\uFEFFБлок;Количество\n'+[...counts].map(([k,n])=>`${byKey[k].name};${n}`).join('\n'),'materials.csv','text/csv;charset=utf-8');target.append(button);
+    $('#total-count').textContent=counts.size;
+    for(const [key,n] of [...counts].sort((a,b)=>b[1]-a[1])){const def=byKey[key],row=document.createElement('div');row.className='material-row';const dot=document.createElement('span');dot.className='material-dot';dot.style.background=def.color;const label=document.createElement('span');label.textContent=def.name;label.title=def.id;const count=document.createElement('strong');count.textContent=n;row.append(dot,label,count);target.append(row);}
+    const button=document.createElement('button');button.className='secondary-button';button.style.marginTop='18px';button.textContent='Сохранить список (.csv)';button.disabled=!counts.size;
+    button.onclick=async()=>{
+      const rows=[...counts].map(([key,n])=>[byKey[key].name,byKey[key].id,n]);
+      if(await saveText(projectName+' — материалы','materials',Projects.materialsCSV(rows)))toast('Список материалов сохранён');
+    };
+    target.append(button);
   }else if(panel==='projects'){
-    const create=document.createElement('button');create.className='project-item';create.innerHTML='<strong>+ Новый проект</strong><small>Дай начало новой идее</small>';create.onclick=newProject;target.append(create);
-    let archives=[];try{archives=JSON.parse(localStorage.getItem('create-studio-archive')||'[]');}catch{}
-    if(!archives.length){const note=document.createElement('p');note.className='empty-state';note.textContent='Здесь появятся предыдущие проекты. Текущий проект сохраняется автоматически.';target.append(note);}
-    for(const data of archives){const button=document.createElement('button');button.className='project-item';const name=document.createElement('strong');name.textContent=data.name;const note=document.createElement('small');note.textContent=`${data.blocks.length} ${plural(data.blocks.length)} · ${data.profile.minecraft}`;button.append(name,note);button.onclick=()=>{const current=projectData();try{readProject(data);const updated=archives.filter(p=>p.name!==data.name);updated.unshift(current);localStorage.setItem('create-studio-archive',JSON.stringify(updated.slice(0,8)));history=[];future=[];hiddenLayers.clear();refresh();renderCatalog();toast('Проект открыт');}catch{toast('Не удалось открыть сохранённый проект');}};target.append(button);}
+    const create=document.createElement('button');create.className='project-item';create.innerHTML='<strong>+ Новый проект</strong><small>Пустая сцена или шаблон</small>';create.onclick=newProject;target.append(create);
+    let archives=[];
+    try{archives=workspace.list(projectId);}catch{const note=document.createElement('p');note.className='dialog-error';note.textContent='Архив не открывается. Сохрани текущий проект в файл.';target.append(note);}
+    $('#total-count').textContent=archives.length+1;
+    for(const data of [projectData(),...archives]){
+      const current=data.projectId===projectId;
+      const row=document.createElement('div');row.className='project-row';
+      const button=document.createElement('button');button.className='project-item'+(current?' current':'');
+      const name=document.createElement('strong');name.textContent=data.name||'Без названия';
+      const note=document.createElement('small'),n=data.blocks?.length||0;
+      note.textContent=(current?'Открыт · ':'')+n+' '+plural(n)+' · '+(data.profile?.minecraft||'—');
+      button.append(name,note);row.append(button);target.append(row);
+      button.onclick=()=>current?showProjectMenu():switchProject(data);
+      if(current)continue;
+      const remove=document.createElement('button');remove.className='remove-project';remove.textContent='×';remove.title='Удалить из архива';remove.setAttribute('aria-label','Удалить из архива '+name.textContent);
+      remove.onclick=()=>{
+        showModal('Удалить из архива?','<p id="remove-name" class="modal-description"></p><p class="modal-note">Копии в файлах сохранятся. Удаление из архива нельзя отменить.</p><div class="modal-actions"><button class="secondary-button" id="remove-cancel">Отмена</button><button class="primary-button" id="remove-accept">Удалить</button></div>');
+        $('#remove-name').textContent=name.textContent+' · '+note.textContent;
+        $('#remove-cancel').onclick=closeModal;$('#remove-accept').onclick=()=>{
+          try{workspace.remove(data.projectId,projectId);closeModal();renderAlternatePanel();persist();}catch(error){showError(error);}
+        };
+      };row.append(remove);
+    }
   }
 }
 $$('[data-inspector]').forEach(b=>b.onclick=()=>{$$('[data-inspector]').forEach(el=>el.classList.toggle('active',el===b));$('#properties-content').hidden=b.dataset.inspector!=='properties';$('#layers-content').hidden=b.dataset.inspector!=='layers';renderLayers();});
-function renderLayers(){const target=$('#layer-list');target.replaceChildren();for(const y of [...new Set(blocks.map(b=>b.y))].sort((a,b)=>b-a)){const row=document.createElement('label');row.className='layer-row';const check=document.createElement('input');check.type='checkbox';check.checked=!hiddenLayers.has(y);check.onchange=()=>{check.checked?hiddenLayers.delete(y):hiddenLayers.add(y);invalidate();};const label=document.createElement('span');label.textContent=`Слой ${y}`;const count=document.createElement('span');count.textContent=`${blocks.filter(b=>b.y===y).length} бл.`;row.append(check,label,count);target.append(row);}}
-$('#all-layers').onclick=()=>{hiddenLayers.clear();renderLayers();invalidate();};
-document.addEventListener('keydown',e=>{if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||$('#modal').open||window.StudioControlUI?.isOpen())return;const key=e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&key==='s'){e.preventDefault();persist(true);}else if((e.ctrlKey||e.metaKey)&&key==='z'){e.preventDefault();e.shiftKey?redo():undo();}else if((e.ctrlKey||e.metaKey)&&key==='y'){e.preventDefault();redo();}else if(e.code==='Space'){e.preventDefault();setSimulationRunning(!simulationRunning);}else if(key==='v'||key==='м')setTool('select');else if(key==='b'||key==='и')setTool('build');else if(key==='w'||key==='ц')setTransformMode('move');else if(key==='e'||key==='у')setTransformMode('rotate');else if(key==='r'||key==='к')rotateSelected();else if(key==='delete'||key==='backspace'){e.preventDefault();deleteSelected();}else if(key==='/'){e.preventDefault();if(panel!=='library')$('[data-panel="library"]').click();$('#search').focus();}else if(key==='escape'){setTool('select');selectedId=null;updateSelection();invalidate();}});
-demo();try{const saved=localStorage.getItem(storageKey);if(saved)readProject(JSON.parse(saved));}catch{toast('Не удалось восстановить проект. Открыта демонстрационная сцена.');}
-for(const b of blocks){if(b.key==='funnel'&&blocks.some(other=>other.id!==b.id&&other.key==='belt'&&other.x===b.x&&other.y===b.y&&other.z===b.z)&&!blocks.some(other=>other.x===b.x&&other.y===b.y+1&&other.z===b.z))b.y++;}
-renderCatalog();refresh();
+function renderLayers(){const target=$('#layer-list');target.replaceChildren();for(const y of [...new Set(blocks.map(b=>b.y))].sort((a,b)=>b-a)){const row=document.createElement('label');row.className='layer-row';const check=document.createElement('input');check.type='checkbox';check.checked=!hiddenLayers.has(y);check.onchange=()=>{check.checked?hiddenLayers.delete(y):hiddenLayers.add(y);scheduleSave();invalidate();};const label=document.createElement('span');label.textContent=`Слой ${y}`;const count=document.createElement('span');count.textContent=`${blocks.filter(b=>b.y===y).length} бл.`;row.append(check,label,count);target.append(row);}}
+$('#all-layers').onclick=()=>{hiddenLayers.clear();renderLayers();scheduleSave();invalidate();};
+document.addEventListener('keydown',e=>{if(window.StudioFlowUI?.active()||window.StudioLoading?.busy()||$('#modal').open||window.StudioControlUI?.isOpen())return;const key=e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&key==='s'){e.preventDefault();e.target.blur();e.shiftKey?downloadProject():saveCurrent();}else if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;else if((e.ctrlKey||e.metaKey)&&key==='z'){e.preventDefault();e.shiftKey?redo():undo();}else if((e.ctrlKey||e.metaKey)&&key==='y'){e.preventDefault();redo();}else if(e.ctrlKey||e.metaKey||e.altKey)return;else if((e.key==='Enter'||e.code==='NumpadEnter')&&e.target.tagName!=='BUTTON'){if(window.StudioBlockUI?.open(transportPreview.blocks.get(selectedId)))e.preventDefault();}else if(e.code==='KeyF'){e.shiftKey?focusBlock(blocks.find(b=>b.id===selectedId)):fitScene();}else if(e.code==='Space'){e.preventDefault();setSimulationRunning(!simulationRunning);}else if(key==='v'||key==='м')setTool('select');else if(key==='b'||key==='и')setTool('build');else if(key==='w'||key==='ц')setTransformMode('move');else if(key==='e'||key==='у')setTransformMode('rotate');else if(key==='r'||key==='к')rotateSelected();else if(key==='delete'||key==='backspace'){e.preventDefault();deleteSelected();}else if(key==='/'){e.preventDefault();if(panel!=='library')$('[data-panel="library"]').click();$('#search').focus();}else if(key==='escape'){setTool('select');selectedId=null;updateSelection();invalidate();}});
+loadPreferences();
+let startupProject=null,startupError=null;
+try{workspace=new Projects.Workspace(localStorage,builtinBlocks);startupProject=workspace.open();}
+catch(error){startupError=error;}
+activateProject(startupProject||Projects.newProject('Линия железных листов',profile,'demo'));
+if(startupError){
+  showModal('Не удалось восстановить проект','<p class="modal-description" id="recovery-reason"></p><div class="modal-note" id="recovery-note"></div><div class="modal-actions"><button class="secondary-button" id="recovery-close">Закрыть</button><button class="primary-button" id="recovery-download">Сохранить исходные данные</button></div>','ВОССТАНОВЛЕНИЕ');
+  $('#recovery-reason').textContent=errorText(startupError);
+  $('#recovery-note').textContent=workspace?.recovered?'Исходные данные сохранены отдельно. Доступ к копии останется в меню проекта.':'Автосохранение остановлено, чтобы не потерять исходные данные. Сохраняй работу в файл.';
+  $('#recovery-close').onclick=closeModal;$('#recovery-download').onclick=downloadRecovery;
+}

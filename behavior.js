@@ -24,7 +24,7 @@ function solidFace(block,def,direction){
   return !!def?.behavior?.solidFaces?.includes(direction);
 }
 function wooden(def){return def?.behavior?.woodenFence??!/(nether_brick|iron|steel|brass|copper)/.test(def?.id||'');}
-export function automaticKeys(def){const kind=kindOf(def),options=def?.properties||{};return kind==='stairs'?['shape'].filter(k=>options[k]):['fence','wall','pane','pipe'].includes(kind)?[...horizontal,...(kind==='wall'?['up']:kind==='pipe'?['up','down']:[])].filter(k=>options[k]):[];}
+export function automaticKeys(def){const kind=kindOf(def),options=def?.properties||{};if(/^minecraft:(trapped_)?chest$/.test(def?.id)&&options.type)return ['type'];return kind==='stairs'?['shape'].filter(k=>options[k]):['fence','wall','pane','pipe'].includes(kind)?[...horizontal,...(kind==='wall'?['up']:kind==='pipe'?['up','down']:[])].filter(k=>options[k]):[];}
 export function computedState(block,definitions,grid){
   const def=definitions[block.key]||{},state=blockState(block,def),kind=kindOf(def);
   if(block.autoConnect===false)return state;
@@ -63,7 +63,23 @@ export function reconcileFunnelForms(blocks,definitions){const grid=new Map(bloc
     if(onBelt){const manualShape=(b.manualProperties||[]).includes('shape'),extracting=state.extracting??(manualShape&&['pulling','pushing'].includes(state.shape)?String(state.shape==='pushing'):b.settings?.funnel?.extracting)??'false',bf=bs.facing||'east',sameAxis=['east','west'].includes(bf)===['east','west'].includes(facing),shape=belowId==='create:belt'&&sameAxis?'retracted':extracting==='true'?'pushing':'pulling';b.settings={...b.settings,funnel:{...b.settings?.funnel,extracting}};b.key=target.key;b.properties={...target.defaultState,facing,powered:state.powered||'false',waterlogged:state.waterlogged||'false',shape:manualShape&&state.shape?state.shape:shape};}
     else if(id.includes('_belt_funnel')){b.key=target.key;b.properties={...target.defaultState,facing,extracting:b.settings?.funnel?.extracting||(state.shape==='pushing'?'true':'false'),powered:state.powered||'false',waterlogged:state.waterlogged||'false'};}
   }return blocks;}
-export function reconcileBlocks(blocks,definitions){reconcileFunnelForms(blocks,definitions);const grid=new Map(blocks.map(b=>[cellKey(b),b]));for(const b of [...blocks].sort((a,b)=>b.y-a.y)){const keys=automaticKeys(definitions[b.key]);if(!keys.length)continue;const state=computedState(b,definitions,grid);b.properties={...b.properties};for(const key of keys)if(state[key]!=null)b.properties[key]=state[key];}return blocks;}
+function reconcileChests(blocks,definitions){
+  const chests=blocks.filter(b=>/^minecraft:(trapped_)?chest$/.test(definitions[b.key]?.id)&&definitions[b.key]?.properties?.type);
+  const grid=new Map(chests.map(b=>[cellKey(b),b])),paired=new Set();
+  const automatic=b=>b.autoConnect!==false&&!b.manualProperties?.includes('type');
+  for(const b of chests)if(automatic(b))b.properties={...b.properties,type:'single'};
+  for(const b of chests.sort((a,b)=>a.x-b.x||a.z-b.z)){
+    if(paired.has(b.id))continue;
+    const def=definitions[b.key],facing=blockState(b,def).facing||'north';
+    const axis=['north','south'].includes(facing)?'x':'z',other=grid.get(cellKey({...b,[axis]:b[axis]+1}));
+    if(!other||paired.has(other.id)||other.key!==b.key||(blockState(other,def).facing||'north')!==facing)continue;
+    const left=['north','east'].includes(facing),first=left?'left':'right',second=left?'right':'left';
+    if(!automatic(b)&&b.properties?.type!==first||!automatic(other)&&other.properties?.type!==second)continue;
+    b.properties={...b.properties,type:first};other.properties={...other.properties,type:second};
+    paired.add(b.id);paired.add(other.id);
+  }
+}
+export function reconcileBlocks(blocks,definitions){reconcileChests(blocks,definitions);reconcileFunnelForms(blocks,definitions);const grid=new Map(blocks.map(b=>[cellKey(b),b]));for(const b of [...blocks].sort((a,b)=>b.y-a.y)){const keys=automaticKeys(definitions[b.key]);if(!keys.length)continue;const state=computedState(b,definitions,grid);b.properties={...b.properties};for(const key of keys)if(state[key]!=null)b.properties[key]=state[key];}return blocks;}
 
 function rotateDirection(direction,axis){const v=DIRECTIONS[direction];if(!v)return direction;const [x,y,z]=v,next=axis==='x'?[x,-z,y]:axis==='y'?[z,y,-x]:[-y,x,z];return Object.keys(DIRECTIONS).find(d=>DIRECTIONS[d].every((n,i)=>n===next[i]));}
 export function rotatedBlock(block,def,axis,steps=1){

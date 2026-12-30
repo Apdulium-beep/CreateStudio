@@ -1,11 +1,11 @@
 {
   "name": "create-studio",
-  "version": "0.9.2",
+  "version": "0.10.0",
   "productName": "Create Studio",
   "main": "desktop/main.cjs",
   "private": true,
   "type": "module",
-  "description": "Интерактивный прототип конструктора механизмов Create",
+  "description": "3D-конструктор механизмов Create и планировщик производственных линий",
   "scripts": {
     "start": "node server.mjs",
     "check": "node tools/check.mjs",

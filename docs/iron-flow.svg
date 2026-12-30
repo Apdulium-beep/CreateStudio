@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1030" height="738" viewBox="-42 -118 1030 738" role="img">
+<title>Железный слиток</title>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6.8" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#d5aa72"/></marker></defs>
+<rect x="-42" y="-118" width="1030" height="738" fill="#242321"/>
+<g font-family="Segoe UI, Arial, sans-serif">
+<text x="-22" y="-93" font-size="11" fill="#bc9d75" font-weight="600" text-anchor="start">CREATE STUDIO   /   РАСЧЁТ ПАРТИИ</text>
+<text x="-22" y="-60" font-size="23" fill="#f3dbb7" font-weight="600" text-anchor="start">Железный слиток</text>
+<text x="968" y="-93" font-size="12" fill="#bdb3a5" font-weight="400" text-anchor="end">Этапов 7    ·    Связей 6</text>
+<path d="M -22 -41 h 990" stroke="#5a5145"/>
+<path d="M 214 67 H 265 Q 265 67 265 67 V 67 Q 265 67 265 67 H 316" stroke="#d5aa72" fill="none" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="242.5" y="57" width="45" height="20" rx="5" fill="#292622" stroke="#685540"/>
+<text x="265" y="70.5" font-size="10" fill="#edc890" font-weight="400" text-anchor="middle">Лента</text>
+<path d="M 530 97 H 569 Q 581 97 581 85 V 79 Q 581 67 593 67 H 632" stroke="#d5aa72" fill="none" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="558.5" y="72" width="45" height="20" rx="5" fill="#292622" stroke="#685540"/>
+<text x="581" y="85.5" font-size="10" fill="#edc890" font-weight="400" text-anchor="middle">Лента</text>
+<path d="M 846 127 H 907.4 Q 919.4 127 919.4 139 V 489 Q 919.4 501 907.4 501 H 846" stroke="#d5aa72" fill="none" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="893.9" y="437" width="51" height="20" rx="5" fill="#292622" stroke="#685540"/>
+<text x="919.4" y="450.5" font-size="10" fill="#edc890" font-weight="400" text-anchor="middle">Фильтр</text>
+<path d="M 846 97 H 892.4 Q 904.4 97 904.4 109 V 309 Q 904.4 321 892.4 321 H 846" stroke="#d5aa72" fill="none" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="881.9" y="199" width="45" height="20" rx="5" fill="#292622" stroke="#685540"/>
+<text x="904.4" y="212.5" font-size="10" fill="#edc890" font-weight="400" text-anchor="middle">Лента</text>
+<path d="M 632 351 H 593 Q 581 351 581 339 V 333 Q 581 321 569 321 H 530" stroke="#d5aa72" fill="none" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="561.5" y="326" width="39" height="20" rx="5" fill="#292622" stroke="#685540"/>
+<text x="581" y="339.5" font-size="10" fill="#edc890" font-weight="400" text-anchor="middle">Шлюз</text>
+<path d="M 316 351 H 277 Q 265 351 265 339 V 333 Q 265 321 253 321 H 214" stroke="#d5aa72" fill="none" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="233.5" y="326" width="63" height="20" rx="5" fill="#292622" stroke="#685540"/>
+<text x="265" y="339.5" font-size="10" fill="#edc890" font-weight="400" text-anchor="middle">Поставка</text>
+<g><title>Добыча булыжника · Генератор и механический бур.</title>
+<rect x="0" y="0" rx="8" width="214" height="112" fill="#35312e" stroke="#87b8a5"/>
+<circle cx="17" cy="15" r="3" fill="#87b8a5"/>
+<text x="26" y="18" font-size="10" fill="#87b8a5" font-weight="600" text-anchor="start">ИСТОЧНИК</text>
+<text x="202" y="18" font-size="10" fill="#bdad9a" font-weight="400" text-anchor="end">01</text>
+<text x="12" y="41" font-size="14" fill="#f5eee4" font-weight="600" text-anchor="start">Добыча булыжника</text>
+<g><title>Булыжник 72</title>
+<rect x="6" y="53" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="214" cy="67" r="4" fill="#9ed0b5"/>
+<text x="12" y="71" font-size="10" fill="#9ed0b5" font-weight="400" text-anchor="start">Вых</text>
+<text x="42" y="71" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Булыжник</text>
+<text x="202" y="71" font-size="11.5" fill="#9ed0b5" font-weight="600" text-anchor="end">72</text>
+</g>
+<text x="12" y="103" font-size="10" fill="#bbac98" font-weight="400" text-anchor="start">Генератор и механический бур.</text>
+</g>
+<g><title>Жернова · create:milling/cobblestone · create · 72 оп. Время рецепта 250 тиков.</title>
+<rect x="316" y="0" rx="8" width="214" height="142" fill="#35312e" stroke="#dfaf6c"/>
+<circle cx="333" cy="15" r="3" fill="#dfaf6c"/>
+<text x="342" y="18" font-size="10" fill="#dfaf6c" font-weight="600" text-anchor="start">ОБРАБОТКА</text>
+<text x="518" y="18" font-size="10" fill="#bdad9a" font-weight="400" text-anchor="end">02</text>
+<text x="328" y="41" font-size="14" fill="#f5eee4" font-weight="600" text-anchor="start">Жернова</text>
+<g><title>Булыжник 72</title>
+<rect x="322" y="53" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="316" cy="67" r="4" fill="#9ac7e7"/>
+<text x="328" y="71" font-size="10" fill="#9ac7e7" font-weight="400" text-anchor="start">Вх</text>
+<text x="358" y="71" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Булыжник</text>
+<text x="518" y="71" font-size="11.5" fill="#9ac7e7" font-weight="600" text-anchor="end">72</text>
+</g>
+<g><title>Гравий 72</title>
+<rect x="322" y="83" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="530" cy="97" r="4" fill="#9ed0b5"/>
+<text x="328" y="101" font-size="10" fill="#9ed0b5" font-weight="400" text-anchor="start">Вых</text>
+<text x="358" y="101" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Гравий</text>
+<text x="518" y="101" font-size="11.5" fill="#9ed0b5" font-weight="600" text-anchor="end">72</text>
+</g>
+<text x="328" y="133" font-size="10" fill="#bbac98" font-weight="400" text-anchor="start">create · 72 оп.</text>
+</g>
+<g><title>Промывка водой · create:splashing/gravel · create · 72 оп.</title>
+<rect x="632" y="0" rx="8" width="214" height="172" fill="#35312e" stroke="#dfaf6c"/>
+<circle cx="649" cy="15" r="3" fill="#dfaf6c"/>
+<text x="658" y="18" font-size="10" fill="#dfaf6c" font-weight="600" text-anchor="start">ОБРАБОТКА</text>
+<text x="834" y="18" font-size="10" fill="#bdad9a" font-weight="400" text-anchor="end">03</text>
+<text x="644" y="41" font-size="14" fill="#f5eee4" font-weight="600" text-anchor="start">Промывка водой</text>
+<g><title>Гравий 72</title>
+<rect x="638" y="53" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="632" cy="67" r="4" fill="#9ac7e7"/>
+<text x="644" y="71" font-size="10" fill="#9ac7e7" font-weight="400" text-anchor="start">Вх</text>
+<text x="674" y="71" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Гравий</text>
+<text x="834" y="71" font-size="11.5" fill="#9ac7e7" font-weight="600" text-anchor="end">72</text>
+</g>
+<g><title>Кусочек железа ≈9 · 12,5%</title>
+<rect x="638" y="83" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="846" cy="97" r="4" fill="#9ed0b5"/>
+<text x="644" y="101" font-size="10" fill="#9ed0b5" font-weight="400" text-anchor="start">Вых</text>
+<text x="674" y="101" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Кусочек железа</text>
+<text x="834" y="96" font-size="11.5" fill="#9ed0b5" font-weight="600" text-anchor="end">≈9</text>
+<text x="834" y="107" font-size="9.5" fill="#dfba80" font-weight="400" text-anchor="end">12,5%</text>
+</g>
+<g><title>Кремень ≈18 · 25%</title>
+<rect x="638" y="113" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="846" cy="127" r="4" fill="#9ed0b5"/>
+<text x="644" y="131" font-size="10" fill="#9ed0b5" font-weight="400" text-anchor="start">Вых</text>
+<text x="674" y="131" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Кремень</text>
+<text x="834" y="126" font-size="11.5" fill="#9ed0b5" font-weight="600" text-anchor="end">≈18</text>
+<text x="834" y="137" font-size="9.5" fill="#dfba80" font-weight="400" text-anchor="end">25%</text>
+</g>
+<text x="644" y="163" font-size="10" fill="#bbac98" font-weight="400" text-anchor="start">create · 72 оп.</text>
+</g>
+<g><title>Побочный продукт · Фильтр и отдельный склад.</title>
+<rect x="632" y="434" rx="8" width="214" height="112" fill="#35312e" stroke="#9fb977"/>
+<circle cx="649" cy="449" r="3" fill="#9fb977"/>
+<text x="658" y="452" font-size="10" fill="#9fb977" font-weight="600" text-anchor="start">РЕЗУЛЬТАТ</text>
+<text x="834" y="452" font-size="10" fill="#bdad9a" font-weight="400" text-anchor="end">04</text>
+<text x="644" y="475" font-size="14" fill="#f5eee4" font-weight="600" text-anchor="start">Побочный продукт</text>
+<g><title>Кремень ≈18 · 25%</title>
+<rect x="638" y="487" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="846" cy="501" r="4" fill="#9ac7e7"/>
+<text x="644" y="505" font-size="10" fill="#9ac7e7" font-weight="400" text-anchor="start">Вх</text>
+<text x="674" y="505" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Кремень</text>
+<text x="834" y="500" font-size="11.5" fill="#9ac7e7" font-weight="600" text-anchor="end">≈18</text>
+<text x="834" y="511" font-size="9.5" fill="#dfba80" font-weight="400" text-anchor="end">25%</text>
+</g>
+<text x="644" y="537" font-size="10" fill="#bbac98" font-weight="400" text-anchor="start">Раздельный сбор</text>
+</g>
+<g><title>Пресс и чаша · minecraft:iron_ingot_from_nuggets · minecraft · 1 оп. Уплотнение по обратимому рецепту 3 × 3 в чаше под прессом.</title>
+<rect x="632" y="254" rx="8" width="214" height="142" fill="#35312e" stroke="#dfaf6c"/>
+<circle cx="649" cy="269" r="3" fill="#dfaf6c"/>
+<text x="658" y="272" font-size="10" fill="#dfaf6c" font-weight="600" text-anchor="start">ОБРАБОТКА</text>
+<text x="834" y="272" font-size="10" fill="#bdad9a" font-weight="400" text-anchor="end">05</text>
+<text x="644" y="295" font-size="14" fill="#f5eee4" font-weight="600" text-anchor="start">Пресс и чаша</text>
+<g><title>Кусочек железа 9</title>
+<rect x="638" y="307" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="846" cy="321" r="4" fill="#9ac7e7"/>
+<text x="644" y="325" font-size="10" fill="#9ac7e7" font-weight="400" text-anchor="start">Вх</text>
+<text x="674" y="325" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Кусочек железа</text>
+<text x="834" y="325" font-size="11.5" fill="#9ac7e7" font-weight="600" text-anchor="end">9</text>
+</g>
+<g><title>Железный слиток 1</title>
+<rect x="638" y="337" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="632" cy="351" r="4" fill="#9ed0b5"/>
+<text x="644" y="355" font-size="10" fill="#9ed0b5" font-weight="400" text-anchor="start">Вых</text>
+<text x="674" y="355" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Железный слиток</text>
+<text x="834" y="355" font-size="11.5" fill="#9ed0b5" font-weight="600" text-anchor="end">1</text>
+</g>
+<text x="644" y="387" font-size="10" fill="#bbac98" font-weight="400" text-anchor="start">minecraft · 1 оп.</text>
+</g>
+<g><title>Транспортировка · Конвейер и приёмный шлюз.</title>
+<rect x="316" y="254" rx="8" width="214" height="142" fill="#35312e" stroke="#86afcc"/>
+<circle cx="333" cy="269" r="3" fill="#86afcc"/>
+<text x="342" y="272" font-size="10" fill="#86afcc" font-weight="600" text-anchor="start">ТРАНСПОРТ</text>
+<text x="518" y="272" font-size="10" fill="#bdad9a" font-weight="400" text-anchor="end">06</text>
+<text x="328" y="295" font-size="14" fill="#f5eee4" font-weight="600" text-anchor="start">Транспортировка</text>
+<g><title>Железный слиток 1</title>
+<rect x="322" y="307" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="530" cy="321" r="4" fill="#9ac7e7"/>
+<text x="328" y="325" font-size="10" fill="#9ac7e7" font-weight="400" text-anchor="start">Вх</text>
+<text x="358" y="325" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Железный слиток</text>
+<text x="518" y="325" font-size="11.5" fill="#9ac7e7" font-weight="600" text-anchor="end">1</text>
+</g>
+<g><title>Железный слиток 1</title>
+<rect x="322" y="337" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="316" cy="351" r="4" fill="#9ed0b5"/>
+<text x="328" y="355" font-size="10" fill="#9ed0b5" font-weight="400" text-anchor="start">Вых</text>
+<text x="358" y="355" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Железный слиток</text>
+<text x="518" y="355" font-size="11.5" fill="#9ed0b5" font-weight="600" text-anchor="end">1</text>
+</g>
+<text x="328" y="387" font-size="10" fill="#bbac98" font-weight="400" text-anchor="start">Конвейер и приёмный шлюз.</text>
+</g>
+<g><title>Склад</title>
+<rect x="0" y="254" rx="8" width="214" height="112" fill="#35312e" stroke="#9fb977"/>
+<circle cx="17" cy="269" r="3" fill="#9fb977"/>
+<text x="26" y="272" font-size="10" fill="#9fb977" font-weight="600" text-anchor="start">РЕЗУЛЬТАТ</text>
+<text x="202" y="272" font-size="10" fill="#bdad9a" font-weight="400" text-anchor="end">07</text>
+<text x="12" y="295" font-size="14" fill="#f5eee4" font-weight="600" text-anchor="start">Склад</text>
+<g><title>Железный слиток 1</title>
+<rect x="6" y="307" width="202" height="28" rx="3" fill="#2c2927"/>
+<circle cx="214" cy="321" r="4" fill="#9ac7e7"/>
+<text x="12" y="325" font-size="10" fill="#9ac7e7" font-weight="400" text-anchor="start">Вх</text>
+<text x="42" y="325" font-size="11.5" fill="#e7e0d5" font-weight="400" text-anchor="start">Железный слиток</text>
+<text x="202" y="325" font-size="11.5" fill="#9ac7e7" font-weight="600" text-anchor="end">1</text>
+</g>
+<text x="12" y="357" font-size="10" fill="#bbac98" font-weight="400" text-anchor="start">Приём партии</text>
+</g>
+<path d="M -22 577 h 990" stroke="#5a5145"/>
+<text x="-22" y="603" font-size="11" fill="#bfb3a4" font-weight="400" text-anchor="start">≈ — ожидаемый выход на партию. Процент под количеством показывает шанс за одну операцию.</text>
+</g></svg>

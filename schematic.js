@@ -9,7 +9,20 @@ class NBTWriter{
   header(type,name){this.byte(type);this.text(name);}
   string(name,value){this.header(8,name);this.text(value);}
   integer(name,value){this.header(3,name);this.int(value);}
-  compound(name,values){this.header(10,name);for(const[key,tag]of Object.entries(values)){if(tag.type===10)this.compound(key,tag.value);else{this.header(tag.type,key);if(tag.type===1)this.byte(tag.value);else if(tag.type===3)this.int(tag.value);else if(tag.type===8)this.text(tag.value);else throw Error('Неподдерживаемый тип настройки NBT');}}this.byte(0);}
+  fields(values){
+    for(const [key,tag]of Object.entries(values)){
+      if(tag.type===10)this.compound(key,tag.value);
+      else if(tag.type===9)this.compounds(key,tag.value,row=>this.fields(row));
+      else{
+        this.header(tag.type,key);
+        if(tag.type===1)this.byte(tag.value);
+        else if(tag.type===3)this.int(tag.value);
+        else if(tag.type===8)this.text(tag.value);
+        else throw Error('Неподдерживаемый тип настройки NBT');
+      }
+    }
+  }
+  compound(name,values){this.header(10,name);this.fields(values);this.byte(0);}
   ints(name,values){this.header(9,name);this.byte(3);this.int(values.length);for(const v of values)this.int(v);}
   compounds(name,rows,write){this.header(9,name);this.byte(10);this.int(rows.length);for(const row of rows){write(row);this.byte(0);}}
 }

@@ -9,7 +9,7 @@ protocol.registerSchemesAsPrivileged([{scheme:'studio',privileges:{standard:true
 app.setName('Create Studio');
 app.setAppUserModelId('dev.createstudio.desktop');
 const root=path.resolve(__dirname,'..');
-const allowed=new Set(['index.html','app.js','library-ui.js','controls-ui.js','transport-ui.js','processing-ui.js','block-ui.js','flow-ui.js','recipe-ui.js','loading.js','renderer.bundle.js','style.css','steampunk.css','workshop.css','engineering.css','assets/app-icon.png']);
+const allowed=new Set(['index.html','app.js','library-ui.js','controls-ui.js','transport-ui.js','processing-ui.js','block-ui.js','flow-ui.js','recipe-ui.js','review-ui.js','loading.js','renderer.bundle.js','style.css','steampunk.css','workshop.css','engineering.css','assets/app-icon.png']);
 let window,resources;
 if(!app.requestSingleInstanceLock()){app.quit();}
 else{

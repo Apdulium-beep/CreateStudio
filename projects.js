@@ -1,3 +1,4 @@
+import {stressRules} from './stress.js';
 import {axisOf, AXES} from './interaction.js';
 import {applyBeltPlan, planBelt} from './belts.js';
 import {normalizeFilter,validItemId} from './block-controls.js';
@@ -20,7 +21,7 @@ export function projectProfile(value){
   if(!['1.20.1','1.21.1'].includes(minecraft))throw Error('Эта версия Minecraft пока не поддерживается.');
   const mods=a=>Array.isArray(a)?[...new Set(a.filter(v=>typeof v==='string'&&/^[a-z0-9_.-]+$/.test(v)))]:undefined;
   const create=typeof value?.create==='string'&&/^[a-zA-Z0-9_.+-]{1,80}$/.test(value.create)?value.create:'';
-  return {minecraft,loader:minecraft==='1.20.1'?'Forge':'NeoForge',create,addons:mods(value?.addons)||[],enabledMods:mods(value?.enabledMods)};
+  return {minecraft,loader:minecraft==='1.20.1'?'Forge':'NeoForge',create,addons:mods(value?.addons)||[],enabledMods:mods(value?.enabledMods),...(value?.stress?{stress:stressRules(value.stress)}:{})};
 }
 
 function checkBlock(block,defaults,index){
@@ -33,6 +34,9 @@ function checkBlock(block,defaults,index){
   if(Object.entries(block.properties||{}).some(([k,v])=>!k||k==='__proto__'||!['string','number','boolean'].includes(typeof v)))bad('повреждены состояния');
   if(block.manualProperties!=null&&(!Array.isArray(block.manualProperties)||!block.manualProperties.every(v=>typeof v==='string')))bad('повреждены ручные настройки');
   if(block.kinetics?.rpm!=null&&(!Number.isFinite(block.kinetics.rpm)||Math.abs(block.kinetics.rpm)>256))bad('недопустимая скорость');
+  if(block.kinetics?.direction!=null&&![-1,0,1].includes(block.kinetics.direction))bad('недопустимое направление привода');
+  const sails=block.kinetics?.sails;
+  if(sails!=null&&(!Number.isInteger(sails)||sails<0||sails>128))bad('проверь количество парусов');
   const {belt,processing,filter}=block.settings||{};
   if(filter!=null){if(!record(filter))bad('повреждён фильтр');normalizeFilter(filter);}
   if(block.settings?.filters!=null){
@@ -117,6 +121,19 @@ export function newProject(name,profile,template='empty'){
   if(['platform','demo','cutting'].includes(template)){
     const width=template==='demo'?4:3;
     for(let x=-width;x<=width;x++)for(let z=-2;z<=2;z++)add('stone',x,0,z);
+  }
+  if(template==='power'){
+    // 2 × (8 × 32) SU drive three presses at double speed, 3 × (16 × 8).
+    for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++)add('stone',x,0,z);
+    for(const z of [-3,-2])selectedId=add('create:water_wheel',-1,2,z,{properties:{facing:'north'},kinetics:{direction:1}}).id;
+    add('shaft',-1,2,-1,{axis:'z'});
+    add('largegear',-1,2,0,{axis:'z'});
+    add('gear',0,3,0,{axis:'z'});
+    for(const z of [1,2,3]){
+      add('press',0,3,z,{properties:{facing:'north'}});
+      add('casing',0,1,z);
+    }
+    add('casing',-1,1,-1);
   }
   if(template==='cutting'){
     add('chest',-2,3,0,{properties:{facing:'north'}});

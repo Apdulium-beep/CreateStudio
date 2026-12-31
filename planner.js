@@ -94,7 +94,7 @@ export function processingForProfile(summary,mods){
 
 export class ProductionPlanner{
   constructor(index,mods=null){
-    this.counts=index||{};this.options=new Map();this.recipes=[];this.ids=new Map();
+    this.counts=index||{};this.options=new Map();this.costCache=new Map();this.recipes=[];this.ids=new Map();
     for(let recipe of profileRecipes(index,mods)){
       recipe=combineResults(recipe);
       // A reset, recolouring or returned workpiece is a real output but
@@ -114,7 +114,10 @@ export class ProductionPlanner{
     }
   }
   reachable(bases){
-    const signature=bases.join('|');if(this.sourceSignature===signature)return this.costs;
+    // The optimizer alternates between the original and available supplies.
+    // Avoid re-indexing the entire modpack on every switch.
+    const signature=bases.join('|');
+    if(this.costCache.has(signature))return this.costCache.get(signature);
     const cost=new Map(bases.map(item=>[item,0]));
     // Positively weighted dependencies. A recycling loop cannot produce its
     // own starting stock, and an unresolved tag is never treated as free.
@@ -136,7 +139,8 @@ export class ProductionPlanner{
       }
       if(!improved)break;
     }
-    this.sourceSignature=signature;this.costs=cost;return cost;
+    if(this.costCache.size>=4)this.costCache.delete(this.costCache.keys().next().value);
+    this.costCache.set(signature,cost);return cost;
   }
   plan({target,amount=1,bases=[],overrides={},ingredients={},depth=8,transport=true,byproducts=true,expandAssembly=true,name=id=>id,existing=[]}){
     if(!validItem(target))throw Error('Выбери конечный предмет.');
@@ -212,7 +216,10 @@ export class ProductionPlanner{
       const {recipe,output,selected}=best;
       if(recipe.conditional)warnings.add('Проверь условие загрузки рецепта '+recipe.id+'.');
       const operations=Math.max(1,Math.ceil(amount/(output.amount*output.chance)-1e-8));
-      const inputs=selected.map(({item,input})=>({item,amount:input.amount*(input.tool?1:operations),fluid:input.fluid}));
+      const inputs=selected.map(({item,input})=>({item,amount:input.amount*(input.tool?1:operations),fluid:input.fluid,tool:input.tool}));
+      const cycle={runs:operations,kind:recipe.compactable?'create:compacting':recipe.type};
+      if(recipe.duration>0&&recipe.duration<=1e12)cycle.ticks=recipe.duration;
+      if(recipe.loops)cycle.loops=recipe.loops;
       const outputRows=byproducts?[output,...recipe.outputs.filter(p=>p!==output)]:[output];
       const results=outputRows.map(out=>({item:out.item,amount:round(operations*out.amount*out.chance),chance:out.chance,expected:!!out.expected||out.min!==out.max,fluid:out.fluid}));
       if(results.some(p=>!p.amount||p.amount>1e12))throw Error('Результат рецепта выходит за допустимые пределы количества.');
@@ -227,7 +234,7 @@ export class ProductionPlanner{
       let process;
       if(recipe.entity){
         const note='Мобов в расчёте · '+operations+'. Базовая добыча без чар и дополнительных условий.';
-        process=add('source',{title:methodName(recipe),recipe:recipe.id,notes:note,inputs:[],outputs:results});
+        process=add('source',{title:methodName(recipe),recipe:recipe.id,cycle,notes:note,inputs:[],outputs:results});
         process.entity={id:recipe.entity,name:recipe.entityName,count:operations};
         entities.set(recipe.entity,{name:recipe.entityName,count:(entities.get(recipe.entity)?.count||0)+operations});
       }else if(expandAssembly&&recipe.sequence?.length&&recipe.sequence.length<30){
@@ -241,7 +248,7 @@ export class ProductionPlanner{
           const fed=step.extras.map(({index,amount})=>({...inputs[index],amount:amount*(recipe.inputs[index].tool?1:operations)}));
           const label=methodName(step),last=stepIndex===recipe.sequence.length-1;
           const note='Сборка, шаг '+(stepIndex+1)+' из '+recipe.sequence.length+'. Циклов '+recipe.loops+'. Расход на все циклы. '+notesFor(recipe,operations);
-          process=add('process',{title:label+(recipe.loops>1?' ×'+recipe.loops:''),recipe:recipe.id,notes:note,
+          process=add('process',{title:label+(recipe.loops>1?' ×'+recipe.loops:''),recipe:recipe.id,notes:note,cycle:{...cycle,kind:step.type},
             inputs:[preceding?part:first,...fed],outputs:last?results:[part]});
           const parent=preceding||upstream[0];link(parent.node,parent.port,process,process.inputs[0],preceding?'Далее':'Подача');
           for(const [i,extra]of step.extras.entries()){
@@ -250,16 +257,16 @@ export class ProductionPlanner{
           preceding={node:process,port:process.outputs[0]};
         }
       }else{
-        process=add('process',{title:methodName(recipe),recipe:recipe.id,notes:notesFor(recipe,operations),inputs,outputs:results});
+        process=add('process',{title:methodName(recipe),recipe:recipe.id,cycle,notes:notesFor(recipe,operations),inputs,outputs:results});
         for(const [i,pair]of upstream.entries())link(pair.node,pair.port,process,process.inputs[i],inputs[i].fluid?'Труба':'Лента');
       }
       if(byproducts)for(let i=1;i<results.length;i++){
-        const side=add('sink',{title:'Побочный продукт',inputs:[results[i]],notes:results[i].fluid?'Отдельный резервуар.':'Фильтр и отдельный склад.'});
+        const side=add('sink',{title:'Побочный продукт',role:'side',inputs:[results[i]],notes:results[i].fluid?'Отдельный резервуар.':'Фильтр и отдельный склад.'});
         link(process,process.outputs[i],side,side.inputs[0],'Фильтр');
       }
       const surplus=round(results[0].amount-amount);
       if(surplus>1e-5){
-        const extra=add('sink',{title:'Избыток партии',inputs:[{...results[0],amount:surplus}]});
+        const extra=add('sink',{title:'Избыток партии',role:'extra',inputs:[{...results[0],amount:surplus}]});
         link(process,process.outputs[0],extra,extra.inputs[0],'Запас');
       }
       return {node:process,port:process.outputs[0]};
@@ -270,7 +277,7 @@ export class ProductionPlanner{
       const carry=add('transport',{title:port.fluid?'Подача по трубе':'Транспортировка',inputs:[product],outputs:[product],notes:port.fluid?'Насос и трубопровод.':'Конвейер и приёмный шлюз.'});
       link(node,port,carry,carry.inputs[0],port.fluid?'Насос':'Шлюз');node=carry;port=carry.outputs[0];
     }
-    const end=add('sink',{title:port.fluid?'Резервуар':'Склад',inputs:[product]});link(node,port,end,end.inputs[0],port.fluid?'Труба':'Поставка');
+    const end=add('sink',{role:'target',title:port.fluid?'Резервуар':'Склад',inputs:[product]});link(node,port,end,end.inputs[0],port.fluid?'Труба':'Поставка');
     if(stochastic)warnings.add('Вероятностные выходы показаны в среднем. Фактическая партия может отличаться.');
     d.plan={target,amount,bases:[...supplied],overrides:{...overrides},ingredients:{...ingredients},depth:batch,transport,byproducts,expandAssembly};
     arrange(d);

@@ -80,3 +80,20 @@ test('incomplete files, invalid coordinates, palette references and huge lists a
   await assert.rejects(invalid({blocks:[...base.blocks,...base.blocks]}),/одной ячейке/);
   await assert.rejects(invalid({size:[66,1,1],blocks:[...base.blocks,{pos:[65,0,0],state:0}]}),/не помещаются/);
 });
+
+test('motor direction survives both Create formats and every facing',async()=>{
+  for(const version of ['1.20.1','1.21.1']){
+    const blocks=['north','south','east','west','up','down'].flatMap((facing,x)=>
+      [-32,0,96,null].map((rpm,y)=>({key:'motor',x,y,z:0,properties:{facing},...(rpm==null?{}:{kinetics:{rpm}})})));
+    const {bytes}=await exportSchematic(blocks,definitions,version);
+    const data=readNBT(gunzipSync(bytes));
+    for(const entry of data.blocks){
+      const [x,y]=entry.pos;
+      const target=[-32,0,96,32][y];
+      const expected=[-1,1,1,-1,1,-1][x]*target||0;
+      assert.equal(entry.nbt.ScrollValue,expected);
+    }
+    const {project}=await importSchematic(bytes,{name:'Двигатели',defaults,profile:{minecraft:version}});
+    assert.deepEqual(project.blocks.map(b=>b.kinetics.rpm),blocks.map(b=>b.kinetics?.rpm??32));
+  }
+});

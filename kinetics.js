@@ -1,3 +1,4 @@
+import {stressAt,formatSU} from './stress.js';
 import {blockState} from './behavior.js';
 import {axisOf} from './interaction.js';
 
@@ -6,8 +7,24 @@ const legacy={gear:'create:cogwheel',largegear:'create:large_cogwheel',shaft:'cr
 export function kineticInfo(block,definition={}){
   const id=definition.id||legacy[block.key]||block.key,state=blockState(block,definition),name=id.split(':')[1]||'',namespace=id.split(':')[0];if(!['create','createcasing'].includes(namespace))return null;
   const facing=state.facing||['north','east','south','west'][block.rotation||0]||'north',face=vectors[facing]||vectors.north,faceAxis=axes[face.findIndex(n=>n!==0)];
+  const sideAxis=axes.filter(a=>a!==faceAxis)[(state.axis_along_first_coordinate??state.axis_along_first)==='true'?0:1];
   let type,axis=state.axis||axisOf(block)||'y',size=0,source=false;
   if(/(?:^|_)creative_motor$/.test(name)){type='motor';axis=faceAxis;source=true;}
+  else if(name==='water_wheel'){type='wheel';axis=faceAxis;source=true;}
+  else if(name==='large_water_wheel'){type='largeWheel';source=true;}
+  else if(name==='windmill_bearing'){type='windmill';axis=faceAxis;source=true;}
+  else if(name==='hand_crank'){type='crank';axis=faceAxis;source=true;}
+  else if(name==='millstone'){type='millstone';axis='y';size=1;}
+  else if(name==='mechanical_pump'){type='pump';axis=faceAxis;size=1;}
+  else if(name==='turntable'){type='turntable';axis='y';}
+  else if(name==='flywheel'){type='flywheel';}
+  else if(name==='crushing_wheel'){type='crusher';}
+  else if(name==='mechanical_bearing'){type='bearing';axis=faceAxis;}
+  else if(name==='clockwork_bearing'){type='clockwork';axis=faceAxis;}
+  else if(name==='speedometer'||name==='stressometer'){type='gauge';axis=sideAxis;}
+  else if(name==='mechanical_arm'){type='arm';axis='y';size=1;}
+  else if(name==='mechanical_crafter'){type='crafter';axis=faceAxis;size=1;}
+  else if(name==='mechanical_piston'||name==='sticky_mechanical_piston'){type='piston';axis=sideAxis;}
   else if(/(?:^|_)large_cogwheel$/.test(name)){type='gear';size=2;}
   else if(/(?:^|_)cogwheel$/.test(name)){type='gear';size=1;source=name==='creative_cogwheel';}
   else if(/(?:^|_)shaft$/.test(name)){type='shaft';}
@@ -16,19 +33,28 @@ export function kineticInfo(block,definition={}){
   else if(/(?:^|_)encased_fan$/.test(name)){type='fan';axis=faceAxis;}
   else if(/(?:^|_)mechanical_drill$/.test(name)){type='drill';axis=faceAxis;}
   else if(name==='mechanical_saw'){type='saw';axis=faceAxis==='y'?((state.axis_along_first_coordinate??state.axis_along_first)==='true'?'x':'z'):faceAxis;}
-  else if(/(?:^|_)deployer$/.test(name)){type='deployer';axis=faceAxis==='x'?((state.axis_along_first_coordinate??state.axis_along_first)==='true'?'y':'z'):faceAxis==='y'?((state.axis_along_first_coordinate??state.axis_along_first)==='true'?'x':'z'):((state.axis_along_first_coordinate??state.axis_along_first)==='true'?'x':'y');}
+  else if(/(?:^|_)deployer$/.test(name)){type='deployer';axis=sideAxis;}
   else if(/(?:^|_)gearbox$/.test(name)){type='gearbox';}
   else if(/(?:^|_)clutch$/.test(name)){type='clutch';}
   else if(/(?:^|_)gearshift$/.test(name)){type='gearshift';}
   else if(id==='create:belt'){type='belt';axis=block.settings?.belt?.axis||(state.slope==='sideways'?'y':['east','west'].includes(facing)?'z':'x');}
   else return null;
   const ports=[-1,1];if(type==='motor')ports.splice(0,2,face[axes.indexOf(axis)]);
-  if(type==='mixer')ports.length=0;if(type==='fan'||type==='drill'||type==='saw'&&faceAxis!=='y')ports.splice(0,2,-face[axes.indexOf(axis)]);
+  if(['mixer','pump','arm','crafter'].includes(type))ports.length=0;
+  if(type==='millstone'||type==='turntable')ports.splice(0,2,-1);
+  if(['fan','drill','crank','windmill','bearing','clockwork'].includes(type)||type==='saw'&&faceAxis!=='y')ports.splice(0,2,-face[axes.indexOf(axis)]);
   if(type==='belt'&&state.part==='middle')ports.length=0;
   if(type==='gear'&&name.includes('_encased_')){ports.length=0;if(state.bottom_shaft==='true')ports.push(-1);if(state.top_shaft==='true')ports.push(1);}
-  const rpm=Number.isFinite(block.kinetics?.rpm)?Math.max(-256,Math.min(256,block.kinetics.rpm)):32;
+  const externalDrive=!source&&block.kinetics?.externalDrive===true;
+  const generator=['wheel','largeWheel','crank','windmill'].includes(type)?type:null;
+  let rpm=Number.isFinite(block.kinetics?.rpm)?Math.max(-256,Math.min(256,block.kinetics.rpm)):32;
+  if(generator){
+    const direction=Math.sign(block.kinetics?.direction||0);
+    const sails=Math.min(128,block.kinetics?.sails??8);
+    rpm=direction*({wheel:8,largeWheel:4,crank:32,windmill:Math.floor(sails/8)})[type];
+  }
   const portFactors={};if(type==='gearbox'){const plane=axes.filter(a=>a!==axis);for(const[d,v]of Object.entries(vectors)){const a=axes[v.findIndex(n=>n)];if(plane.includes(a)&&state[d]!=='false')portFactors[d]=v[axes.indexOf(a)]*(a===plane[0]?1:-1);}}if(type==='clutch'&&state.powered==='true')ports.length=0;if(type==='gearshift'&&state.powered==='true'){for(const[d,v]of Object.entries(vectors))if(v[axes.indexOf(axis)])portFactors[d]=v[axes.indexOf(axis)];}
-  return{id:block.id,block,type,axis,size,ports,portFactors,source:source||block.kinetics?.externalDrive===true,externalDrive:!source&&block.kinetics?.externalDrive===true,rpm,namespace};
+  return{id:block.id,block,type,axis,size,ports,portFactors,resource:id,intrinsic:source,generator,source:source||externalDrive,externalDrive,rpm,namespace};
 }
 export function transmission(a,b){
   const delta=axes.map(k=>b.block[k]-a.block[k]),ia=axes.indexOf(a.axis),ib=axes.indexOf(b.axis),abs=delta.map(Math.abs);
@@ -40,7 +66,7 @@ export function transmission(a,b){
   }else if(a.size===2&&b.size===2&&abs[ia]===1&&abs[ib]===1&&abs[3-ia-ib]===0)return delta[ia]*delta[ib];
   return null;
 }
-export function solveKinetics(blocks,definitions={}){
+export function solveKinetics(blocks,definitions={},rules){
   const infos=new Map(),grid=new Map(),edges=new Map(),result=new Map(),networks=[];
   for(const block of blocks){const info=kineticInfo(block,definitions[block.key]);if(!info)continue;infos.set(block.id,info);grid.set(`${block.x},${block.y},${block.z}`,info);edges.set(block.id,[]);}
   let connections=0;
@@ -55,10 +81,30 @@ export function solveKinetics(blocks,definitions={}){
     if(drives.length){if(inconsistent||drives.some(n=>Math.sign(n)!==Math.sign(base))){status='conflict';reason=inconsistent?'Несовместимые передаточные отношения в замкнутой цепи':'Приводы вращают сеть в разные стороны';base=0;}else if(members.some(id=>Math.abs(base*weights.get(id))>256.000001)){status='overspeed';reason='Передача превышает 256 RPM';base=0;}else{status='powered';reason='Вращение передаётся';}}
     const requestedBase=drives.reduce((best,n)=>Math.abs(n)>Math.abs(best)?n:best,0),peak=members.reduce((best,id)=>Math.abs(requestedBase*weights.get(id))>best.rpm?{id,rpm:Math.abs(requestedBase*weights.get(id))}:best,{id:start.id,rpm:0}),limitingInfo=infos.get(peak.id),limitingName=definitions[limitingInfo.block.key]?.name||legacy[limitingInfo.block.key]||limitingInfo.block.key;
     if(status==='overspeed')reason=`Остановлено: ${limitingName} получает ${Number(peak.rpm.toFixed(2))} RPM при лимите 256 RPM`;
-    const network={id:networks.length+1,members,sources:sources.map(s=>s.id),status,reason,maximumRpm:peak.rpm,limitingBlock:peak.id};networks.push(network);
-    for(const id of members){const info=infos.get(id),safeRpm=info.source&&peak.rpm>256?Math.sign(info.rpm)*Math.max(1,Math.floor(Math.abs(info.rpm)*256/peak.rpm)):null;result.set(id,{...info,rpm:base*weights.get(id)||0,calculatedRpm:requestedBase*weights.get(id)||0,safeRpm,maximumRpm:peak.rpm,limitingBlock:peak.id,network:network.id,status,reason,sourceCount:sources.length});}
+    const loads=new Map();
+    let impact=0,capacity=0,heaviestBlock=null;
+    for(const id of members){
+      const load=stressAt(infos.get(id),requestedBase*weights.get(id),rules);
+      loads.set(id,load);impact+=load.impact;capacity+=load.capacity;
+      if(load.impact>(loads.get(heaviestBlock)?.impact??0))heaviestBlock=id;
+    }
+    const reserve=capacity-impact;
+    if(status==='powered'&&reserve< -1e-6&&!rules?.disabled){
+      status='overloaded';base=0;
+      reason='Перегрузка · не хватает '+formatSU(-reserve);
+    }
+    const network={id:networks.length+1,members,sources:sources.map(s=>s.id),status,reason,maximumRpm:peak.rpm,limitingBlock:peak.id,
+      impact,capacity,reserve,heaviestBlock,stressDisabled:!!rules?.disabled};
+    networks.push(network);
+    for(const id of members){
+      const info=infos.get(id);
+      const safe=status==='overspeed'&&sources.length===1&&info.source&&!info.generator?Math.floor(Math.abs(info.rpm)*256/peak.rpm):0;
+      const safeRpm=safe>0?Math.sign(info.rpm)*safe:null;
+      result.set(id,{...info,...loads.get(id),rpm:base*weights.get(id)||0,calculatedRpm:requestedBase*weights.get(id)||0,
+        driveRpm:info.source?info.rpm:0,safeRpm,maximumRpm:peak.rpm,limitingBlock:peak.id,network:network.id,status,reason,sourceCount:sources.length});
+    }
   }
-  return{blocks:result,networks,connections,edges,powered:[...result.values()].filter(r=>r.status==='powered').length,conflicts:networks.filter(n=>['conflict','overspeed'].includes(n.status)).length};
+  return{blocks:result,networks,connections,edges,powered:[...result.values()].filter(r=>r.status==='powered').length,conflicts:networks.filter(n=>['conflict','overspeed','overloaded'].includes(n.status)).length};
 }
 export class KineticClock{
   constructor(){this.phases=new Map();this.elapsed=0;}
@@ -70,6 +116,8 @@ export function modelMotion(id){
   if(!/^(?:create|createcasing|studio):/.test(id))return [];
   const path=id.split(':')[1];
   if(/^block\/(?:shaft|(?:large_)?cogwheel(?:_shaftless|_shaft)?)(?:\/[^/]+)?$/.test(path)||/^encased\/(?:top|bottom)_shaft$/.test(path))return[{kind:'spin',axis:'y'}];
+  if(/^block\/(?:water_wheel\/wheel|large_water_wheel\/block(?:_extension)?|flywheel\/block|crushing_wheel\/block|millstone\/inner|turntable)$/.test(path))return[{kind:'spin',axis:'y'}];
+  if(/^block\/(?:hand_crank\/handle|mechanical_pump\/cog)$/.test(path))return[{kind:'spin',axis:'z'}];
   if(path==='block/shaft_half')return[{kind:'spin',axis:'z'}];
   if(path==='block/belt_pulley')return[{kind:'spin',axis:'y'}];
   if(/^block\/deployer\/(?:pole|hand_\w+)$/.test(path))return[{kind:'deployer',axis:'z',distance:.75,direction:-1}];

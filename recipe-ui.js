@@ -5,7 +5,7 @@
   const {sampleItems:fallback,tutorial}=window.StudioStarter;
   const names=id=>{const name=items.itemName(id);return name===id?fallback[id]||id:name;};
   const aliases={'minecraft:iron_ingot':'железо железка','minecraft:gold_ingot':'золото','minecraft:copper_ingot':'медь','minecraft:iron_nugget':'самородок железа','create:iron_sheet':'пластина железа'};
-  const preferred=['minecraft:iron_ingot','create:iron_sheet','minecraft:iron_nugget','minecraft:gravel','minecraft:gold_ingot','create:andesite_alloy',
+  const preferred=['minecraft:iron_ingot','minecraft:gold_ingot','create:iron_sheet','minecraft:iron_nugget','minecraft:gravel','create:andesite_alloy',
     'create:precision_mechanism','minecraft:oak_planks','minecraft:diamond','minecraft:bread'];
   const normalize=s=>s.toLocaleLowerCase('ru').replaceAll('ё','е').replace(/[_-]/g,' ');
   const make=(tag,cls,label)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(label!=null)e.textContent=label;return e;};
@@ -83,6 +83,7 @@
         change(d=>{
           n.inputs=preserve(n.inputs,incoming.inputs);n.outputs=preserve(n.outputs,incoming.outputs);
           if(incoming.entity){n.type='source';n.entity=incoming.entity;}else delete n.entity;
+          if(incoming.cycle)n.cycle={...incoming.cycle};else delete n.cycle;
           n.recipe=incoming.recipe;n.notes=incoming.notes;n.title=incoming.title;delete n.warning;F.pruneEdges(d);
         });
       });
@@ -114,7 +115,7 @@
     const amount=$('#recipe-amount'),depth=$('#recipe-depth'),transport=$('#recipe-transport'),side=$('#recipe-side'),apply=$('#recipe-apply');
     amount.value=draft.amount||1;depth.value=draft.depth||8;transport.checked=draft.transport!==false;side.checked=draft.byproducts!==false;
     $('#recipe-settings').hidden=one;$('#recipe-sequence').checked=draft.expandAssembly!==false;
-    $('#recipe-count').textContent=offline?'Учебные линии пресса и пилы. Подключи JAR для расчёта по своей сборке.':
+    $('#recipe-count').textContent=offline?'Учебные рецепты железа, золота и распила. Подключи JAR для расчёта по своей сборке.':
       countLabel(p.recipes.length,'способ','способа','способов')+' · '+countLabel(p.options.size,'результат','результата','результатов');
     $('#recipe-count').title=offline?'Без ресурсов сборки':countLabel(lastIndex.scanned,'файл','файла','файлов')+'. Нестандартных пропущено '+fmt(lastIndex.skipped)+', отключено '+fmt(lastIndex.disabled)+'.';
     $('#connect-recipes').hidden=!window.studioDesktop?.importResources;
@@ -226,5 +227,5 @@
     };
     basesList();refreshPlan();$('#recipe-query').focus();
   }
-  window.StudioRecipeUI={plan,stage,pickItem,names};
+  window.StudioRecipeUI={plan,stage,pickItem,names,planner};
 })();

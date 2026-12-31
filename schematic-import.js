@@ -1,7 +1,7 @@
 // Read only Java structure templates. Never execute commands or copy arbitrary
 // block entity data (inventories, books, scripts, passengers) into the project.
 import {newProject,readProject,MAX_BLOCKS,MAX_FILE_BYTES} from './projects.js';
-import {validItemId,setFilter,filterSpec} from './block-controls.js';
+import {validItemId,setFilter,filterSpec,motorRpm} from './block-controls.js';
 import {DIRECTIONS,cellKey} from './behavior.js';
 
 const tooBig=()=>Error('Распакованная схематика превышает 32 МБ.');
@@ -103,7 +103,7 @@ function loadFilter(b,data,side,warnings){
 function loadSettings(b,id,data,warnings){
   if(!data||typeof data!=='object')return;
   if(id==='create:creative_motor'&&Number.isFinite(data.ScrollValue)){
-    b.kinetics={rpm:Math.max(-256,Math.min(256,Math.round(data.ScrollValue)))};
+    b.kinetics={rpm:motorRpm(data.ScrollValue,b.properties?.facing)};
   }
   const spec=filterSpec(id);
   if(!spec)return;

@@ -181,6 +181,7 @@ export function modelFlow(t,{existing=[],title='Поток предметов',f
         const base=input||sole(choices.flatMap(r=>r.input));if(!base)continue;
         const n=inPort?.amount||Math.max(1,Math.ceil((out?.amount||1)/recipe.result.count));
         m.recipe=recipe;m.material=base;node.recipe=recipe.id;
+        node.cycle={runs:n,kind:'create:'+recipe.type,...recipe.time>0?{ticks:recipe.time}:{}};
         changed=fill(inPort,base,n)||changed;
         changed=fill(out,recipe.result.item,n*recipe.result.count)||changed;
       }else if(m.entries.length===1&&m.exits.length===1){
@@ -204,7 +205,7 @@ export function modelFlow(t,{existing=[],title='Поток предметов',f
       if(m.recipe?.type==='deploying'&&m.b.settings?.processing?.heldItem){
         const item=m.b.settings.processing.heldItem,amount=m.recipe.keepHeld?1:node.inputs[0].amount;
         const supply=newNode(flow,'source',0,0,{title:'Рука активатора',outputs:[{item,amount}],notes:m.recipe.keepHeld?'Многоразовый инструмент.':'Расходуется при каждой операции.'});
-        const held=newPort(node.inputs,item,amount);node.inputs.push(held);connect(flow,supply.id,supply.outputs[0].id,node.id,held.id,'Рука');
+        const held=newPort(node.inputs,item,amount);if(m.recipe.keepHeld)held.tool=true;node.inputs.push(held);connect(flow,supply.id,supply.outputs[0].id,node.id,held.id,'Рука');
       }
     }
     if(!m.entries.length&&!m.exits.length)warnOnce(node,'Нет подтверждённых соединений');

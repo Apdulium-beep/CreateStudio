@@ -172,6 +172,27 @@ export function workshopModel(key,state={},cache=new Map()){
       box(brass,.697,.065,.697,0,-.456,0);
       box(slate,.752,.126,.752,0,-.548,0);
       finish({kind:'press',origin:[0,0,0],axis:'y'});break;
+    case 'create:water_wheel':{
+      root.rotation.x=state.facing==='up'?quarter:state.facing==='down'?-quarter:0;
+      root.position.set(0,.5,0).sub(new THREE.Vector3(0,.5,0).applyEuler(root.rotation));
+      shaft('z');
+      drum(walnut,.268,.79,0,.5,0,'z',12);
+      for(const s of pairs){
+        drum(brass,.222,.075,0,.5,s*.417,'z',12);
+        drum(slate,.164,.043,0,.5,s*.464,'z',8);
+      }
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6,x=Math.cos(a),y=Math.sin(a);
+        for(const s of pairs){
+          box(oak,.6,.073,.102,.492*x,.5+.492*y,s*.32,0,0,a);
+          box(bronze,.086,.416,.105,.719*x,.5+.719*y,s*.329,0,0,a);
+          drum(brass,.036,.034,.722*x,.5+.722*y,s*.39,'z',6);
+        }
+        box(i%2?cedar:oak,.286,.082,.907,.826*x,.5+.826*y,0,0,0,a+.16);
+        box(walnut,.04,.096,.93,.951*x,.5+.951*y,0,0,0,a);
+      }
+      spin('z');break;
+    }
     case 'motor':
       root.rotation.x=state.facing==='up'?quarter:state.facing==='down'?-quarter:0;
       root.position.set(0,.5,0).sub(new THREE.Vector3(0,.5,0).applyEuler(root.rotation));

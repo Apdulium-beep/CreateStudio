@@ -135,9 +135,18 @@ function filterTags(value,modern){
   }
   return {Filter:tag(10,item),FilterAmount:tag(3,filter.count),UpTo:tag(1,filter.mode==='exactly'?0:1)};
 }
-export function settingsNBT(block,definition,version){
+// The studio stores signed angular speed on the world axis. Create stores
+// the motor's scroll value along its facing. The conversion is its own inverse.
+export function motorRpm(value,facing){
+  const n=Math.max(-256,Math.min(256,Math.round(value)));
+  return n&&['north','west','down'].includes(facing)?-n:n||0;
+}
+export function settingsNBT(block,definition,version,state){
   const id=definition?.id||(block.key==='motor'?'create:creative_motor':block.key);
-  if(id==='create:creative_motor'&&Number.isFinite(block.kinetics?.rpm))return {id:tag(8,'create:motor'),ScrollValue:tag(3,Math.max(-256,Math.min(256,Math.round(block.kinetics.rpm))))};
+  if(id==='create:creative_motor'){
+    const rpm=Number.isFinite(block.kinetics?.rpm)?block.kinetics.rpm:32;
+    return {id:tag(8,'create:motor'),ScrollValue:tag(3,motorRpm(rpm,(state??blockState(block,definition??{})).facing))};
+  }
   const spec=filterSpec(id),settings=block.settings,modern=version==='1.21.1';
   if(!spec||!settings)return null;
   if(spec.sided&&settings.filters){
@@ -149,4 +158,4 @@ export function settingsNBT(block,definition,version){
   if(!Object.hasOwn(settings,'filter'))return null;
   return {id:tag(8,spec.entity),...filterTags(settings.filter,modern)};
 }
-globalThis.StudioBlockControls={controlKind,controlSlots,filterSpec,readFilter,setFilter,describeFilter,tunnelSides,normalizeFilter,filterAccepts,settingsNBT,validItemId,orientPlacement};
+globalThis.StudioBlockControls={motorRpm,controlKind,controlSlots,filterSpec,readFilter,setFilter,describeFilter,tunnelSides,normalizeFilter,filterAccepts,settingsNBT,validItemId,orientPlacement};

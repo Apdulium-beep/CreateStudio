@@ -150,7 +150,6 @@
     }
     const recipe=renderer3d?.externalRecipes?.get(renderer3d.recipeKey(def.key,renderer3d.externalState(selected||{key:def.key,axis:placementAxisOverride||def.defaultState?.axis,properties:placementProperties})));const status=recipe?.status||def.status||'ready';$('#model-support').textContent=library?(statuses[status]||'Ожидает загрузки'):(status==='missing'?'Нет модели':'Учебная модель');$('#model-support').className='support-status '+status;
     $('#model-warning').textContent=recipe?.warnings?.join('\n')||(['unsupported','missing'].includes(status)?'Этот блок требует отдельного адаптера или отсутствующих ресурсов. Условная модель в сцене сохраняет его положение.':'');$('#model-warning').hidden=!$('#model-warning').textContent;
-    window.updateKineticInspector?.(selected,def);
   }
   function rotateState(block){const def=byKey[block.key],property=def.properties?.facing?'facing':def.properties?.horizontal_facing?'horizontal_facing':null;if(!property)return false;const allowed=def.properties[property],cycle=['north','east','south','west','up','down'].filter(v=>allowed.includes(v)),current=block.properties?.[property]||def.defaultState[property];block.properties={...block.properties,[property]:cycle[(cycle.indexOf(current)+1)%cycle.length]};block.rotation=0;return true;}
   function showProfile(){
@@ -198,7 +197,7 @@
     ok.onclick=()=>{
       const version=select.value;
       if(!candidate){importMenu(version);return;}
-      ++epoch;profile=Projects.projectProfile({minecraft:version,enabledMods:enabled.size===mods.length?undefined:[...enabled]});
+      ++epoch;profile=Projects.projectProfile({minecraft:version,stress:version===profile.minecraft?profile.stress:undefined,enabledMods:enabled.size===mods.length?undefined:[...enabled]});
       closeModal();
       if(library?.id===candidate.id){
         profile.create=versionFor(candidate);profile.addons=mods.filter(m=>enabled.has(m.id)&&!['minecraft','create'].includes(m.id)).map(m=>m.id);

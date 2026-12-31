@@ -10,6 +10,7 @@ import {modelMotion} from './kinetics.js';
 import './belts.js';
 import './transport.js';
 import './planner.js';
+import './batch-ui.js';
 import './model-flow.js';
 import './value-board.js';
 import {TransportView} from './transport-view.js';

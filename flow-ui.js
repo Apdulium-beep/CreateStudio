@@ -1,6 +1,7 @@
 // The diagram lives in the same project as the model, with independent undo and selection.
 (()=>{
-  const F=window.StudioFlows,items=window.StudioItems;
+  const F=window.StudioFlows,items=window.StudioItems,B=window.StudioBatch;
+  let batchView=null,batchEdit=null;
   const surface=$('#flow-surface'),world=$('#flow-world'),cards=$('#flow-cards'),lines=$('#flow-edges');
   const inspector=$('#flow-inspector'),board=$('#flow-board');
   const modelTitle=$('#project-name'),tip=$('#project-tip');
@@ -99,7 +100,7 @@
   function toggleWalk(){
     if(!current()?.nodes.length)return;
     if(!player){
-      player={waves:F.routeWaves(current()),index:0,paused:motionReduced.matches};
+      player={waves:F.routeWaves(B.runningFlow(current())),index:0,paused:motionReduced.matches};
       walk.classList.add('in-progress');wave(0);return;
     }
     cancelAnimationFrame(walkFrame);player.paused=!player.paused;
@@ -354,7 +355,7 @@
   }
   async function exportSheet(){
     const d=current();if(!d?.nodes.length)return toast('Добавь этапы на лист.');
-    const data=F.diagramSVG(d,itemName);
+    const data=F.diagramSVG(d,itemName,batchView?.time?.total!=null?B.timeText(batchView.time):'');
     const separate=async()=>{if(await saveText(d.name,'diagram',data)){closeModal();toast('Блок-схема сохранена в SVG');}};
     if(!projectFolder)return separate();
     showModal('Экспорт блок-схемы','<button class="project-item" id="to-exports"><strong>В папку проекта</strong><small>Новый файл в exports / .svg</small></button><button class="project-item" id="to-other"><strong>Выбрать другой путь</strong></button>');
@@ -362,24 +363,41 @@
     $('#to-other').onclick=separate;
   }
   function record(before){
+    batchEdit=null;
     const stack=list();stack.undo.push(before);stack.redo=[];
     if(stack.undo.length>45)stack.undo.shift();delaySave();
   }
-  function change(fn,rebuild=true){
+  function change(fn,rebuild=true,token=null){
     const d=current();if(!d)return;
     const before=JSON.stringify(d),oldName=d.name;
     try{
-      fn(d);if(before!==JSON.stringify(d))record(before);
+      fn(d);
+      if(before!==JSON.stringify(d)){
+        if(token&&batchEdit===token)delaySave();else record(before);
+        batchEdit=token;
+      }
       render(rebuild);if(d.name!==oldName)tree();
     }catch(error){
       flows[flows.indexOf(d)]=JSON.parse(before);render();showError(error);
     }
   }
+  const batchContext={
+    current,change,focus,append,show:showModal,close:closeModal,transport:()=>transportPreview,
+    replace(next,rebuild=true,token=null){change(d=>Object.assign(d,next),rebuild,token);},
+    applyRoute(next){
+      selected=edgeId=null;
+      change(d=>{for(const key of Object.keys(d))delete d[key];Object.assign(d,next);});
+      fit();surface.focus({preventScroll:true});toast('Маршрут обновлён. Ctrl+Z вернёт исходный лист.');
+    }
+  };
+  $('#batch-open').onclick=()=>B.openDialog(batchContext);
   function undo(redo=false){
+    batchEdit=null;
     const d=current(),stack=list(),source=redo?stack.redo:stack.undo,target=redo?stack.undo:stack.redo;
     if(!d||!source.length)return;
     cancelGesture();target.push(JSON.stringify(d));flows[flows.indexOf(d)]=JSON.parse(source.pop());
     selected=edgeId=null;delaySave();render();tree();
+    if(current().nodes.length!==d.nodes.length)fit();
   }
   function transform(){
     world.style.transform='translate('+view.x+'px,'+view.y+'px) scale('+view.zoom+')';
@@ -476,6 +494,10 @@
     const type=F.TYPES[n.type],el=create('article','flow-card');
     el.style.setProperty('--tone',type.color);el.style.width=F.WIDTH+'px';el.style.height=F.nodeHeight(n)+'px';
     el.dataset.node=n.id;el.classList.toggle('chosen',n.id===selected);position(n,el);
+    const shortage=batchView?.short.has(n.id),slow=batchView?.time?.bottleneck?.id===n.id;
+    const spare=batchView?.pause.nodes.has(n.id);
+    el.classList.toggle('reserved',!!spare);
+    el.classList.toggle('shortfall',!!shortage);el.classList.toggle('slow-stage',!!slow);
     const head=create('div','node-caption');
     const glyph=create('span','node-symbol',type.symbol);
     head.append(glyph,create('b','',type.name),create('span','node-ref',n.blockId?'3D · '+n.blockId:n.id.toUpperCase()));
@@ -498,8 +520,9 @@
         }
         row.append(create('b','',what));
         if(!d.kinetic){
-          const amount=create('strong','',F.quantity(p));
+          const amount=create('strong','',spare||batchView?.pause.ports.has(p)?'0':F.quantity(p));
           if(p.chance<1){amount.append(create('small','chance',pct(p.chance)));row.classList.add('has-chance');}
+          if(batchView?.goal.port===p){amount.classList.add('result-amount');amount.title='Нажми, чтобы изменить партию';}
           row.append(amount);
         }
         el.append(row);
@@ -507,12 +530,16 @@
     }
     const foot=create('div','node-caption-bottom');
     const b=readBlock(n.blockId);
-    if(b)liveRows.push({b,foot});
+    if(b&&!shortage&&!spare)liveRows.push({b,foot});
     else if(n.blockId)foot.textContent='Связанный блок удалён';
     else if(n.entity)foot.textContent=n.entity.name+' × '+n.entity.count+' · без чар';
     else if(n.recipe)foot.textContent=n.notes.split('. ').at(0)||n.recipe;
     else foot.textContent=n.notes|| (n.type==='sink'?'Приём предметов':n.type==='source'?'Сырьё':'Настроить этап');
-    foot.title=n.recipe||n.notes;el.append(foot);
+    foot.title=n.recipe||n.notes;
+    if(spare)foot.textContent='Резерв · нет расхода';
+    else if(shortage){const missing=batchView.missing.find(r=>r.ids.includes(n.id));foot.textContent='Не хватает · '+F.quantity({...missing,amount:missing.missing});}
+    else if(slow&&!b){foot.textContent='Узкое место · '+B.prettyTime(batchView.time.bottleneck.span);}
+    el.append(foot);
     return el;
   }
   function update(timestamp=performance.now(),force=false){
@@ -535,6 +562,8 @@
   function render(rebuild=true){
     const d=current();if(!d)return;
     stopWalk();showControls();cancelGesture();
+    batchView=B.facts(d);const batchButton=$('#batch-open');batchButton.hidden=!batchView;
+    if(batchView){batchButton.querySelector('span').textContent=B.timeText(batchView.time);batchButton.classList.toggle('short',!!batchView.missing.length);}
     const byId=new Map(d.nodes.map(n=>[n.id,n]));
     if(selected&&!byId.has(selected))selected=null;if(edgeId&&!edge())edgeId=null;
     diagnostics=F.issues(d,new Set(transportPreview.blocks.keys()));
@@ -543,6 +572,7 @@
     for(const e of d.edges){
       const a=byId.get(e.from),b=byId.get(e.to);
       const group=svg('g',{'data-edge':e.id,class:'route'+(e.id===edgeId?' chosen':'')+(badEdges.has(e.id)?' bad':'')});
+      if(batchView?.pause.nodes.has(a.id))group.classList.add('reserved');
       const area=svg('path',{class:'hit'}),path=svg('path',{class:'line','marker-end':'url(#flow-tip)'});
       group.append(area,path);let label=null;
       if(e.via){
@@ -601,6 +631,7 @@
     if(!active()||e.button>2||e.target.closest('.flow-zoom,#empty-sheet,#flow-checks'))return;
     if(e.button===2&&wire){cancelGesture();return;}
     e.preventDefault();surface.focus({preventScroll:true});
+    if(e.button===0&&e.target.closest('.result-amount')){select();$('#batch-amount')?.select();return;}
     const p=pointer(e),plug=e.target.closest('.flow-plug'),card=e.target.closest('[data-node]'),line=e.target.closest('[data-edge]');
     if(plug&&e.button===0){
       if(wire){linkTo(plug);return;}
@@ -695,7 +726,10 @@
     const grid=create('div','port-fields');row.append(grid);
     const id=field(grid,'Предмет',p.item,v=>change(()=>{p.item=v;}),{max:200,placeholder:'ID или название'});
     id.title=p.item;
-    field(grid,p.fluid?'мБ':'Кол-во',p.amount,v=>change(()=>{p.amount=v;},false),{numeric:true});
+    const linked=B.activeTarget(current(),n,p,side);
+    field(grid,B.isJoin(n)&&side==='inputs'?'Линия '+(n.inputs.indexOf(p)+1):linked?'На выходе':p.fluid?'мБ':'Кол-во',p.amount,v=>change(d=>{
+      const next=B.editAmount(d,n,p,side,v);if(next!==d)Object.assign(d,next);
+    }),{numeric:true});
     const options=create('div','port-options'),fluid=create('label'),check=create('input');
     check.type='checkbox';check.checked=!!p.fluid;
     check.onchange=()=>change(()=>{if(check.checked)p.fluid=true;else delete p.fluid;});
@@ -706,7 +740,7 @@
       chance.setAttribute('aria-label','Шанс выхода, %');
       chance.onchange=()=>{
         if(!chance.checkValidity()||!chance.valueAsNumber){chance.value=(p.chance||1)*100;return toast('Шанс должен быть больше нуля и не выше 100%.');}
-        change(()=>{p.chance=chance.valueAsNumber/100;},false);
+        change(d=>Object.assign(d,B.editChance(d,n.id,p.id,chance.valueAsNumber/100)));
       };
       const label=create('label');label.append('Шанс ',chance,'%');options.append(label);
     }
@@ -764,18 +798,8 @@
       const title=button(d.name,()=>askName(false,true),'sheet-label','Переименовать лист');host.append(title);
       host.append(help(flowCounts(d)));
       if(d.nodes.length>8)host.append(button('Найти этап',stageIndex,'secondary-button'));
-      if(d.plan){
-        const batch=section('Расчёт партии');
-        batch.append(create('strong','',itemName(d.plan.target)+' × '+d.plan.amount));
-        const source=new Map();
-        for(const n of d.nodes.filter(v=>v.type==='source')){
-          if(n.entity){batch.append(help(n.entity.name+' × '+n.entity.count));continue;}
-          for(const p of n.outputs)source.set(p.item,{amount:(source.get(p.item)?.amount||0)+p.amount,fluid:p.fluid});
-        }
-        for(const [id,p]of [...source].slice(0,8))batch.append(help(itemName(id)+' × '+F.quantity(p)));
-        if(d.nodes.some(n=>n.outputs.some(p=>p.chance<1||p.expected)))batch.append(help('≈ означает средний выход. Реальная партия может отличаться.'));
-        batch.append(button('Пересчитать в новом листе',()=>window.StudioRecipeUI.plan(d.plan),'secondary-button'));
-      }else if(d.origin==='model'){
+      if(batchView)B.inspector(batchContext,section('Расчёт партии'));
+      if(d.origin==='model'){
         host.append(help('Связи — снимок модели. Данные оборотов и хранилищ под карточками обновляются при запуске.'));
         host.append(button('Новый снимок модели',traceModel,'secondary-button'));
       }
@@ -793,7 +817,10 @@
     if(n.warning){
       host.append(create('p','trace-note',n.warning),button('Отметить проверенным',()=>change(()=>{delete n.warning;}),'text-button'));
     }
+    if(B.isJoin(n)&&d.batch?.auto!==false)host.append(help('Измени количество на одном входе. Вторая линия получит остаток заказа. При заказе из одного изделия работает только первая линия.'));
     if(n.recipe)host.append(create('p','recipe-source',n.recipe));
+    const duration=batchView?.time?.rows?.find(r=>r.id===n.id);
+    if(duration&&duration.type!=='pass')host.append(button((duration.stopped?'Нет вращения':B.prettyTime(duration.span))+' · Настроить время',()=>B.openDialog(batchContext,'time',n.id),'secondary-button'));
     if(n.type==='process'&&!d.kinetic)host.append(button('Заполнить по рецепту',()=>window.StudioRecipeUI.stage(n,change),'secondary-button'));
     if(!d.kinetic){
       for(const [side,label]of [['inputs','Входы'],['outputs','Выходы']]){
@@ -812,12 +839,13 @@
   }
   document.addEventListener('keydown',e=>{
     if(!active()||$('#modal').open||window.StudioLoading?.busy()||window.StudioControlUI?.isOpen())return;
-    if((e.ctrlKey||e.metaKey)&&e.code==='KeyS'){
+    const key=e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase();
+    if((e.ctrlKey||e.metaKey)&&key==='s'){
       e.preventDefault();e.target.blur();e.shiftKey?downloadProject():saveCurrent();return;
     }
     if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
     if(e.ctrlKey||e.metaKey){
-      if(e.code==='KeyZ'||e.code==='KeyY'){e.preventDefault();undo(e.code==='KeyY'||e.shiftKey);}
+      if(['z','y','я','н'].includes(key)){e.preventDefault();undo(key==='y'||key==='н'||e.shiftKey);}
       return;
     }
     if(e.code==='Escape'){stopWalk();cancelGesture();select();}
@@ -838,6 +866,6 @@
   $('#fit-flow').onclick=fit;$('#diagram-export').onclick=exportSheet;
   $('#flow-checks').onclick=()=>{select();inspector.querySelector('.issue-row')?.scrollIntoView({block:'nearest'});};
   modelTitle.onclick=()=>{if(active())askName(false,true);};
-  window.StudioFlowUI={active,reset,model,open,append,renderTree,refreshExports,sync,update,editMenu,fit};
+  window.StudioFlowUI={active,network:()=>kineticNetwork,reset,model,open,append,renderTree,refreshExports,sync,update,editMenu,fit};
   sync();
 })();

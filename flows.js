@@ -1,3 +1,4 @@
+import {batchOptions,nodeOptions,standby} from './batch-data.js';
 export const TYPES={
   source:{name:'Источник',color:'#87b8a5',symbol:'↗'},
   process:{name:'Обработка',color:'#dfaf6c',symbol:'⚙'},
@@ -41,9 +42,10 @@ export function newNode(flow,type,x,y,options={}){
   if(flow.nodes.length>=MAX_NODES)throw Error('На одном листе может быть до 300 этапов.');
   const node={id:nextKey(flow.nodes,'n'),type,title:options.title||TYPES[type].name,notes:options.notes||'',
     blockId:options.blockId??null,recipe:options.recipe||'',x:Math.round(x),y:Math.round(y),inputs:[],outputs:[]};
-  const add=(side,entries)=>{for(const entry of entries)node[side].push({...newPort(node[side],entry.item,entry.amount??1),...entry.chance!=null?{chance:entry.chance}:{},...entry.fluid?{fluid:true}:{},...entry.expected?{expected:true}:{}});};
+  const add=(side,entries)=>{for(const entry of entries)node[side].push({...newPort(node[side],entry.item,entry.amount??1),...entry.chance!=null?{chance:entry.chance}:{},...entry.fluid?{fluid:true}:{},...entry.expected?{expected:true}:{},...entry.tool?{tool:true}:{}});};
   add('inputs',options.inputs??(type==='source'?[]:[{}]));
   add('outputs',options.outputs??(type==='sink'?[]:type==='split'?[{},{}]:[{}]));
+  Object.assign(node,nodeOptions(options));
   flow.nodes.push(node);return node;
 }
 export function connect(flow,from,out,to,input,via=''){
@@ -65,10 +67,10 @@ export function pruneEdges(flow){
 export function setRecipe(flow,node,recipe,batches=1){
   if(!Number.isInteger(batches)||batches<1||batches>10000)throw Error('Укажи от 1 до 10 000 операций.');
   const rows=[{item:recipe.input.includes(node.inputs[0]?.item)?node.inputs[0].item:recipe.input[0],amount:batches}];
-  if(recipe.held?.length)rows.push({item:recipe.held.includes(node.inputs[1]?.item)?node.inputs[1].item:recipe.held[0],amount:recipe.keepHeld?1:batches});
+  if(recipe.held?.length)rows.push({item:recipe.held.includes(node.inputs[1]?.item)?node.inputs[1].item:recipe.held[0],amount:recipe.keepHeld?1:batches,...recipe.keepHeld?{tool:true}:{}});
   const replace=(side,values)=>{node[side]=values.map((p,i)=>({...p,id:node[side][i]?.id||nextKey(node[side],'p'+i+'-')}));};
   replace('inputs',rows);replace('outputs',[{item:recipe.result.item,amount:recipe.result.count*batches}]);
-  node.recipe=recipe.id;pruneEdges(flow);
+  node.recipe=recipe.id;node.cycle={kind:'create:'+recipe.type,runs:batches};pruneEdges(flow);
 }
 function checkedPorts(rows){
   if(!validList(rows,12))throw Error('Повреждены входы или выходы этапа.');
@@ -76,7 +78,7 @@ function checkedPorts(rows){
   return rows.map(p=>{
     if(!token(p?.id)||seen.has(p.id)||typeof p.item!=='string'||p.item.length>200||!Number.isFinite(p.amount)||p.amount<=0||p.amount>1e12)throw Error('Проверь предметы и количество на этапе.');
     if(p.chance!=null&&(!Number.isFinite(p.chance)||p.chance<=0||p.chance>1))throw Error('Неверная вероятность выхода.');
-    seen.add(p.id);return {id:p.id,item:p.item,amount:p.amount,...p.chance!=null?{chance:p.chance}:{},...p.fluid?{fluid:true}:{},...p.expected?{expected:true}:{}};
+    seen.add(p.id);return {id:p.id,item:p.item,amount:p.amount,...p.chance!=null?{chance:p.chance}:{},...p.fluid?{fluid:true}:{},...p.expected?{expected:true}:{},...p.tool?{tool:true}:{}};
   });
 }
 export function readFlows(data){
@@ -91,7 +93,7 @@ export function readFlows(data){
     for(const n of d.nodes){
       if(!token(n?.id)||nodes.has(n.id)||!Object.hasOwn(TYPES,n.type)||!coordinate(n.x)||!coordinate(n.y)||
         n.blockId!=null&&(!Number.isSafeInteger(n.blockId)||n.blockId<=0))throw Error('Повреждены данные этапа блок-схемы.');
-      nodes.set(n.id,{id:n.id,type:n.type,...n.reverse?{reverse:true}:{},...n.warning?{warning:label(n.warning,300)}:{},title:label(n.title)||TYPES[n.type].name,notes:label(n.notes,2000),
+      nodes.set(n.id,{id:n.id,type:n.type,...nodeOptions(n),...n.reverse?{reverse:true}:{},...n.warning?{warning:label(n.warning,300)}:{},title:label(n.title)||TYPES[n.type].name,notes:label(n.notes,2000),
         ...(label(n.entity?.id,200)&&label(n.entity?.name,120)&&Number.isSafeInteger(n.entity?.count)&&n.entity.count>0?{entity:{id:label(n.entity.id,200),name:label(n.entity.name,120),count:n.entity.count}}:{}),
         blockId:n.blockId??null,recipe:label(n.recipe,300),x:n.x,y:n.y,inputs:checkedPorts(n.inputs),outputs:checkedPorts(n.outputs)});
     }
@@ -106,6 +108,7 @@ export function readFlows(data){
     });
     const flow={format:'create-studio-flow',version:1,id:d.id,name:label(d.name),nodes:[...nodes.values()],edges};
     if(d.plan)flow.plan=checkedPlan(d.plan);
+    if(d.batch)flow.batch=batchOptions(d.batch);
     if(d.origin==='model')flow.origin='model';
     if(d.kinetic===true)flow.kinetic=true;
     if(coordinate(d.view?.x)&&coordinate(d.view?.y)&&Number.isFinite(d.view?.zoom))flow.view={x:d.view.x,y:d.view.y,zoom:clamp(d.view.zoom,.04,2)};
@@ -245,7 +248,7 @@ export function templateFlow(template,blocks){
   const start=newNode(d,'source',0,0,{title:'Входной сундук',blockId:chests[0],outputs:[input]});
   const gate=saw?newNode(d,'transport',0,0,{title:'Умный жёлоб',blockId:ids('create:smart_chute')[0],inputs:[input],outputs:[input],notes:'Принимать ровно четыре блока андезита.'}):null;
   const process=newNode(d,'process',0,0,{title:saw?'Механическая пила':'Механический пресс',blockId:ids(saw?'create:mechanical_saw':'press')[0],
-    inputs:[input],outputs:[output],recipe:saw?'minecraft:andesite_slab_from_andesite_stonecutting':'create:pressing/iron_ingot',notes:saw?'Фильтр результата выбирает андезитовые плиты.':'Пресс обрабатывает один слиток за цикл.'});
+    inputs:[input],outputs:[output],cycle:{runs:input.amount,kind:saw?'create:cutting':'create:pressing'},recipe:saw?'minecraft:andesite_slab_from_andesite_stonecutting':'create:pressing/iron_ingot',notes:saw?'Фильтр результата выбирает андезитовые плиты.':'Пресс обрабатывает один слиток за цикл.'});
   const end=newNode(d,'sink',0,0,{title:'Выходной сундук',blockId:chests[1],inputs:[output]});
   const link=(a,b,title)=>connect(d,a.id,a.outputs[0].id,b.id,b.inputs[0].id,title);
   if(gate){link(start,gate,'Выдача');link(gate,process,'Подача');}
@@ -268,7 +271,7 @@ function fitted(value,size,room){
   }
   return prefix.trimEnd()+'…';
 }
-export const quantity=p=>(p.expected||p.chance&&p.chance<1?'≈':'')+Number(p.amount.toPrecision(6)).toLocaleString('ru',{maximumFractionDigits:8})+(p.fluid?' мБ':'');
+export const quantity=p=>(p.expected||p.chance&&p.chance<1?'≈':'')+p.amount.toLocaleString('ru',{maximumFractionDigits:8})+(p.fluid?' мБ':'');
 function stageCaption(n){
   if(n.warning)return '! '+n.warning;
   if(n.entity)return n.entity.name+' × '+n.entity.count+' · без чар';
@@ -277,7 +280,8 @@ function stageCaption(n){
   if(n.type==='sink')return n.title==='Побочный продукт'?'Раздельный сбор':n.notes||'Приём партии';
   return n.notes||'';
 }
-export function diagramSVG(flow,name=id=>id||'Предмет'){
+export function diagramSVG(flow,name=id=>id||'Предмет',time=''){
+  const pause=standby(flow);
   const box=bounds(flow),nodes=new Map(flow.nodes.map(n=>[n.id,n]));
   const w=Math.max(360,Math.ceil(box.width)+40),h=Math.ceil(box.height)+144;
   const x=box.x-20,y=box.y-94;
@@ -290,7 +294,9 @@ export function diagramSVG(flow,name=id=>id||'Предмет'){
   const line=(y,color='#5a5145')=>rows.push('<path d="M '+box.x+' '+y+' h '+(w-40)+'" stroke="'+color+'"/>');
   const subtitle=flow.kinetic?'ВРАЩЕНИЕ':flow.origin==='model'?'ПОТОК ПРЕДМЕТОВ':flow.plan?'РАСЧЁТ ПАРТИИ':'БЛОК-СХЕМА';
   text(box.x,y+25,'CREATE STUDIO   /   '+subtitle,11,'#bc9d75','start',600);
-  text(box.x,y+58,fitted(flow.name,23,w-40),23,'#f3dbb7','start',600);
+  const allowance=time&&w>480?180:0;
+  if(allowance)text(x+w-20,y+58,fitted(time,14,168),14,'#e1ba7d','end',600);
+  text(box.x,y+58,fitted(flow.name,23,w-40-allowance),23,'#f3dbb7','start',600);
   if(w>480)text(x+w-20,y+25,'Этапов '+flow.nodes.length+'    ·    Связей '+flow.edges.length,12,'#bdb3a5','end');
   line(y+77);
   for(const e of flow.edges){
@@ -313,7 +319,7 @@ export function diagramSVG(flow,name=id=>id||'Предмет'){
     text(n.x+12,n.y+41,fitted(n.title,14,WIDTH-24),14,'#f5eee4','start',600);
     for(const side of ['inputs','outputs'])for(const p of n[side]){
       const {x,y}=portPoint(n,side,p.id),color=side==='inputs'?'#9ac7e7':'#9ed0b5';
-      const q=flow.kinetic?'':quantity(p),chance=p.chance<1?Number((p.chance*100).toFixed(3)).toLocaleString('ru')+'%':'';
+      const q=flow.kinetic?'':pause.nodes.has(n.id)||pause.ports.has(p)?'0':quantity(p),chance=p.chance<1?Number((p.chance*100).toFixed(3)).toLocaleString('ru')+'%':'';
       const value=flow.kinetic?p.item:name(p.item)||p.item||'Предмет';
       const space=Math.max(textWidth(q,11.5),textWidth(chance,9.5));
       rows.push('<g><title>'+xml(value+' '+q+(chance?' · '+chance:''))+'</title>',
@@ -325,7 +331,7 @@ export function diagramSVG(flow,name=id=>id||'Предмет'){
       if(chance)text(n.x+WIDTH-12,y+10,chance,9.5,'#dfba80','end');
       rows.push('</g>');
     }
-    text(n.x+12,n.y+nodeHeight(n)-9,fitted(stageCaption(n),10,WIDTH-24),10,n.warning?'#e4a675':'#bbac98');
+    text(n.x+12,n.y+nodeHeight(n)-9,fitted(pause.nodes.has(n.id)?'Резерв · нет расхода':stageCaption(n),10,WIDTH-24),10,n.warning?'#e4a675':'#bbac98');
     rows.push('</g>');
   }
   const stochastic=flow.nodes.some(n=>n.outputs.some(p=>p.expected||p.chance<1));

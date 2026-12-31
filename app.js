@@ -2,7 +2,7 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const {AXIAL_BLOCKS,axisOf,adjacentCell,placementAxis,nextAxis,pointerMode,handleClickStep}=window.StudioInteraction;
-if(window.studioDesktop){document.documentElement.classList.add('has-desktop');const titlebar=document.createElement('div');titlebar.className='desktop-titlebar';titlebar.innerHTML='<img src="assets/app-icon.png" alt=""><span>Create Studio</span><span>ИНЖЕНЕРНАЯ МАСТЕРСКАЯ · 0.10.0</span>';document.body.prepend(titlebar);}
+if(window.studioDesktop){document.documentElement.classList.add('has-desktop');const titlebar=document.createElement('div');titlebar.className='desktop-titlebar';titlebar.innerHTML='<img src="assets/app-icon.png" alt=""><span>Create Studio</span><span>ИНЖЕНЕРНАЯ МАСТЕРСКАЯ · 0.11.0 БЕТА</span>';document.body.prepend(titlebar);}
 const catalog = window.StudioStarter.starterCatalog([
   { key:'press', name:'Механический пресс', id:'create:mechanical_press', mod:'create', category:'kinetics', color:'#888e78' },
   { key:'gear', name:'Шестерня', id:'create:cogwheel', mod:'create', category:'kinetics', color:'#ac8f58' },
@@ -163,10 +163,10 @@ function updateHistoryButtons(){
   $('#undo').disabled=!history.length;$('#redo').disabled=!future.length;
   $('#delete').disabled=selectedId==null;
 }
-function snapshot(){history.push(JSON.stringify({blocks,selectedId}));if(history.length>60)history.shift();future=[];}
-function undo(){if(!history.length)return toast('Пока нечего отменять');future.push(JSON.stringify({blocks,selectedId}));restore(history.pop());}
-function redo(){if(!future.length)return toast('Пока нечего повторять');history.push(JSON.stringify({blocks,selectedId}));restore(future.pop());}
-function restore(s){clearGesture();const data=JSON.parse(s);blocks=data.blocks;registerMissingBlocks();selectedId=data.selectedId;activeBlock=blocks.find(b=>b.id===selectedId)?.key||activeBlock;nextId=Math.max(nextId,...blocks.map(b=>b.id+1));refresh();}
+function snapshot(){history.push(JSON.stringify({blocks,selectedId,stress:profile.stress}));if(history.length>60)history.shift();future=[];}
+function undo(){if(!history.length)return toast('Пока нечего отменять');future.push(JSON.stringify({blocks,selectedId,stress:profile.stress}));restore(history.pop());}
+function redo(){if(!future.length)return toast('Пока нечего повторять');history.push(JSON.stringify({blocks,selectedId,stress:profile.stress}));restore(future.pop());}
+function restore(s){clearGesture();const data=JSON.parse(s);blocks=data.blocks;profile.stress=data.stress;registerMissingBlocks();selectedId=data.selectedId;activeBlock=blocks.find(b=>b.id===selectedId)?.key||activeBlock;nextId=Math.max(nextId,...blocks.map(b=>b.id+1));refresh();}
 function invalidate(){if(!framePending){framePending=true;requestAnimationFrame(frame);}}
 function updateProfileUI(){
   const library=window.StudioLibraryUI?.summary(profile.minecraft);
@@ -183,11 +183,11 @@ function updateProfileUI(){
 function refresh(mark=true){
   window.StudioBelts.migrateLegacyBelts(blocks,byKey);
   window.StudioBehavior.reconcileBlocks(blocks,byKey);
-  sceneRevision++;kineticNetwork=window.StudioKinetics.solveKinetics(blocks,byKey);kineticClock.retain(blocks);
+  sceneRevision++;kineticNetwork=window.StudioKinetics.solveKinetics(blocks,byKey,profile.stress);kineticClock.retain(blocks);
   const library=window.StudioLibraryUI?.summary(profile.minecraft);
   const recipes=window.StudioPlanner.processingForProfile(library,profile.enabledMods);
   transportPreview.sync(blocks,byKey,kineticNetwork,recipes??window.StudioStarter.sampleProcessing);
-  updateSimulationUI();
+  updateSimulationUI();window.StudioReview?.update();
   $('#project-name').textContent=projectName;$('#project-tab-name').textContent=projectName;window.StudioFlowUI?.sync();document.title=`${projectName} — Create Studio`;
   $('#scene-block-count').textContent=`${blocks.length} ${plural(blocks.length)}`;$('#summary-count').textContent=blocks.length;$('#summary-unit').textContent=plural(blocks.length);
   const dims=['x','y','z'].map(a=>blocks.length?Math.max(...blocks.map(b=>b[a]))-Math.min(...blocks.map(b=>b[a]))+1:0);
@@ -218,11 +218,12 @@ function updateSelection(){
 function updateSimulationUI(){const button=$('#simulation-toggle');button.textContent=simulationRunning?'Ⅱ Пауза':'▶ Запустить';button.classList.toggle('active',simulationRunning);$('#simulation-summary').textContent=kineticNetwork.conflicts?`Проблемных сетей: ${kineticNetwork.conflicts}`:simulationRunning?`Вращается: ${kineticNetwork.powered}`:'Анимация на паузе';$('#simulation-summary').classList.toggle('warning',!!kineticNetwork.conflicts);}
 function updateKineticInspector(selected,def){
   const info=selected?kineticNetwork.blocks.get(selected.id):window.StudioKinetics.kineticInfo({key:def.key,rotation:0,properties:def.defaultState||{}},def),section=$('#kinetic-section');section.hidden=!info&&def.category!=='kinetics';
-  const displayRpm=info?.calculatedRpm??info?.rpm??0;$('#kinetic-rpm').textContent=selected&&info?Number(displayRpm.toFixed(2)):0;$('#kinetic-meter').style.width=`${Math.min(100,Math.abs(selected&&info?displayRpm:0)/256*100)}%`;
-  const status=$('#kinetic-status');status.textContent=!info?'Для этого механизма ещё нет правил кинематики':!selected?'Поставь блок на сцену':info.reason+(info.status==='powered'&&!simulationRunning?' · на паузе':'');status.classList.toggle('warning',['conflict','overspeed'].includes(info?.status));
-  const intrinsic=info&&info.type==='motor'||def.id==='createcasing:creative_cogwheel';$('#kinetic-test-row').hidden=!info||!!intrinsic;$('#kinetic-test-drive').checked=selected?.kinetics?.externalDrive===true;$('#kinetic-test-drive').disabled=!selected||!info;
-  $('#kinetic-input-row').hidden=!info||!(intrinsic||selected?.kinetics?.externalDrive);$('#kinetic-drive-rpm').disabled=!selected;$('#kinetic-drive-rpm').value=selected?.kinetics?.rpm??32;
+  const displayRpm=info?.rpm??0;$('#kinetic-rpm').textContent=selected&&info?Number(displayRpm.toFixed(2)):0;$('#kinetic-meter').style.width=`${Math.min(100,Math.abs(selected&&info?displayRpm:0)/256*100)}%`;
+  const status=$('#kinetic-status');status.textContent=!info?'Для этого механизма ещё нет правил кинематики':!selected?'Поставь блок на сцену':info.reason+(info.status==='powered'&&!simulationRunning?' · на паузе':'');status.classList.toggle('warning',['conflict','overspeed','overloaded'].includes(info?.status));
+  const intrinsic=info?.intrinsic;$('#kinetic-test-row').hidden=!info||!!intrinsic;$('#kinetic-test-drive').checked=selected?.kinetics?.externalDrive===true;$('#kinetic-test-drive').disabled=!selected||!info;
+  $('#kinetic-input-row').hidden=!info||!(intrinsic&&!info.generator||selected?.kinetics?.externalDrive);$('#kinetic-drive-rpm').disabled=!selected;$('#kinetic-drive-rpm').value=selected?.kinetics?.rpm??32;
   $('#kinetic-drive-hint').textContent=selected?.kinetics?.externalDrive?'Внешний привод действует только в редакторе и не создаёт источник энергии в Minecraft.':info?'Знак RPM задаёт направление относительно мировой оси. Вращение требует соединения с приводом.':'';
+  window.StudioReview?.inspect(selected,info);
   $('#kinetic-safe-speed').hidden=!selected||info?.safeRpm==null;$('#kinetic-safe-speed').textContent=`Установить безопасные ${info?.safeRpm} RPM`;$('#kinetic-safe-speed').onclick=()=>{if(!selected||info?.safeRpm==null)return;snapshot();selected.kinetics={...selected.kinetics,rpm:info.safeRpm};refresh();setSimulationRunning(true);};
 }
 window.updateKineticInspector=updateKineticInspector;
@@ -230,7 +231,7 @@ function setSimulationRunning(value){simulationRunning=value;lastAnimationTime=n
 $('#simulation-toggle').onclick=()=>setSimulationRunning(!simulationRunning);
 $('#simulation-reset').onclick=()=>{kineticClock.reset();transportPreview.reset();window.StudioTransportUI?.update(true);lastAnimationTime=null;invalidate();toast('Предпросмотр сброшен; пробные запасы очищены');};
 $('#simulation-rate').onchange=e=>{simulationRate=Number(e.target.value)||1;savePreferences();lastAnimationTime=null;invalidate();};
-$('#kinetic-drive-rpm').onchange=e=>{const selected=blocks.find(b=>b.id===selectedId),rpm=Number(e.target.value);if(!selected)return;if(!Number.isFinite(rpm)||Math.abs(rpm)>256){e.target.value=selected.kinetics?.rpm??32;return toast('Допустимо от −256 до +256 RPM');}snapshot();selected.kinetics={...selected.kinetics,rpm};refresh();};
+$('#kinetic-drive-rpm').onchange=e=>{const selected=blocks.find(b=>b.id===selectedId),rpm=Number(e.target.value);if(!selected)return;if(!Number.isInteger(rpm)||e.target.value===''||Math.abs(rpm)>256){e.target.value=selected.kinetics?.rpm??32;return toast('Допустимо от −256 до +256 RPM');}snapshot();selected.kinetics={...selected.kinetics,rpm};refresh();};
 $('#kinetic-test-drive').onchange=e=>{const selected=blocks.find(b=>b.id===selectedId);if(!selected)return;snapshot();selected.kinetics={...selected.kinetics,externalDrive:e.target.checked};refresh();};
 function selectBlock(b){
   selectedId=b.id;activeBlock=b.key;placementProperties={...byKey[b.key]?.defaultState};
@@ -397,7 +398,7 @@ $('#direction').onchange=e=>{const b=blocks.find(b=>b.id===selectedId);if(!b)ret
 $('#block-axis').onchange=e=>{const b=blocks.find(b=>b.id===selectedId);if(b){if(!AXIAL_BLOCKS.has(b.key)||e.target.value==='auto')return;snapshot();b.axis=e.target.value;b.rotation=0;refresh();}else{placementAxisOverride=e.target.value==='auto'?null:e.target.value;if(hoverCell)hoverCell.axis=placementAxisOverride||'y';updateSelection();invalidate();}};
 $('#save').onclick=saveCurrent;
 
-function showModal(title,content,eyebrow='CREATE STUDIO'){ $('#modal').classList.remove('recipe-dialog','flow-dialog','item-dialog','inventory-dialog','profile-dialog','report-dialog','inventory-east','inventory-west');$('#modal-title').textContent=title;$('#modal-eyebrow').textContent=eyebrow;$('#modal-body').innerHTML=content;if(!$('#modal').open)$('#modal').showModal(); }
+function showModal(title,content,eyebrow='CREATE STUDIO'){ $('#modal').classList.remove('batch-dialog','review-dialog','recipe-dialog','flow-dialog','item-dialog','inventory-dialog','profile-dialog','report-dialog','inventory-east','inventory-west');$('#modal-title').textContent=title;$('#modal-eyebrow').textContent=eyebrow;$('#modal-body').innerHTML=content;if(!$('#modal').open)$('#modal').showModal(); }
 function closeModal(){$('#modal').close();}
 $('#modal-close').onclick=closeModal;$('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const r=$('#modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();}});
 function showProfile(){window.StudioLibraryUI?.showProfile();}
@@ -424,6 +425,7 @@ $('#autosave').onclick=()=>saveError&&!projectFolder?downloadProject():saveCurre
 $('#export').onclick=()=>{
   showModal('Экспорт конструкции',`<p class="modal-description">В файл попадут все поставленные блоки, включая скрытые слои и блоки без модели. Фильтры каталога не влияют на экспорт.</p><label class="modal-field">Формат<select id="export-format"><option value="nbt">Схематика Create (.nbt)</option><option value="project">Проект Create Studio (.createstudio.json)</option></select></label><div class="help-row"><span>Блоков в проекте</span><strong>${blocks.length}</strong></div><div class="help-row"><span>Профиль</span><span>Minecraft ${profile.minecraft} · ${profile.loader}</span></div><div class="modal-note">NBT сохраняет ID, координаты и состояния. Сохраняются скорость творческого двигателя, предметные фильтры и их списки и связи ремня. Инвентари, сущности и программы пока не поддерживаются. Для загрузки в игре нужны те же моды. Файл положить в папку schematics сборки.</div><div class="modal-actions"><button class="secondary-button" id="export-cancel">Отмена</button><button class="primary-button" id="export-download">Сохранить</button></div>`,'ИЗ МАСТЕРСКОЙ — В МИР');
   $('#export-cancel').onclick=closeModal;
+  window.StudioReview?.preflight();
   if(projectFolder){
     const option=new Option('В папку проекта · exports / .nbt','folder');
     $('#export-format').prepend(option);$('#export-format').value='folder';
@@ -449,13 +451,13 @@ $('#export').onclick=()=>{
 function newProject(){
   showModal('Новый проект',`<p class="modal-description">Текущий проект останется в «Моих проектах». Можно использовать одинаковые названия.</p>
     <label class="modal-field">Название проекта<input id="new-name" placeholder="Например, ферма железа" maxlength="100"></label>
-    <label class="modal-field">Начальная сцена<select id="new-template"><option value="empty">С чистого листа</option><option value="platform">Каменная площадка 7 × 5</option><option value="demo">Линия железных листов · пресс</option><option value="cutting">Распил андезита · умный жёлоб и пила</option></select></label>
+    <label class="modal-field">Начальная сцена<select id="new-template"><option value="empty">С чистого листа</option><option value="platform">Каменная площадка 7 × 5</option><option value="demo">Линия железных листов · пресс</option><option value="cutting">Распил андезита · умный жёлоб и пила</option><option value="power">Стенд приводов · колёса и нагрузка SU</option></select></label>
     <div class="modal-actions"><button class="secondary-button" id="new-cancel">Отмена</button><button class="primary-button" id="new-create">Создать проект</button></div>`,'МАСТЕРСКАЯ');
   $('#new-cancel').onclick=closeModal;$('#new-name').focus();
   $('#new-name').onkeydown=e=>{if(e.key==='Enter')$('#new-create').click();};
   $('#new-create').onclick=()=>{
     const template=$('#new-template').value;
-    switchProject(Projects.newProject($('#new-name').value.trim()||(template==='demo'?'Линия железных листов':template==='cutting'?'Распил андезита':'Новый механизм'),profile,template),'Новый проект создан');
+    switchProject(Projects.newProject($('#new-name').value.trim()||(template==='demo'?'Линия железных листов':template==='cutting'?'Распил андезита':template==='power'?'Стенд приводов':'Новый механизм'),profile,template),'Новый проект создан');
   };
 }
 $('#new-project').onclick=newProject;
@@ -563,7 +565,7 @@ $('#help-menu').onclick=showHelp;$('#guide').onclick=showHelp;
 $('#view-menu').onclick=()=>{if(window.StudioFlowUI?.active())return window.StudioFlowUI.fit();showModal('Вид редактора',`<button class="project-item" id="view-reset"><strong>Вписать конструкцию</strong><small>Поместить видимые слои в кадр · F</small></button><button class="project-item" id="view-grid"><strong>${gridVisible?'Скрыть':'Показать'} сетку</strong><small>Сетка строительной площадки</small></button><button class="project-item" id="view-top"><strong>Вид сверху</strong><small>Удобно для планировки производства</small></button>`);$('#view-reset').onclick=()=>{fitScene();closeModal();};$('#view-grid').onclick=()=>{setGrid(!gridVisible);closeModal();};$('#view-top').onclick=()=>{camera.pitch=Math.PI/2;camera.yaw=0;fitScene();closeModal();};};
 $('#scene-mode').onclick=()=>$('#view-menu').click();
 $('#settings').onclick=()=>{
-  showModal('Настройки',`<p class="modal-description">Create Studio · Preview 0.10.0</p>
+  showModal('Настройки',`<p class="modal-description">Create Studio · 0.11.0 · Бета 1</p>
     <div class="modal-note">Автосохранение хранит проекты на этом устройстве. Для резервной копии выбери «Проект → Сохранить в файл» или нажми Ctrl + Shift + S.</div>
     <label class="addon-option"><span>Контур выделения</span><input type="checkbox" class="switch" id="settings-outline" ${outlineVisible?'checked':''}></label>
     <label class="addon-option"><span>Строительная сетка</span><input type="checkbox" class="switch" id="settings-grid" ${gridVisible?'checked':''}></label>
@@ -624,7 +626,7 @@ function renderAlternatePanel(){
 $$('[data-inspector]').forEach(b=>b.onclick=()=>{$$('[data-inspector]').forEach(el=>el.classList.toggle('active',el===b));$('#properties-content').hidden=b.dataset.inspector!=='properties';$('#layers-content').hidden=b.dataset.inspector!=='layers';renderLayers();});
 function renderLayers(){const target=$('#layer-list');target.replaceChildren();for(const y of [...new Set(blocks.map(b=>b.y))].sort((a,b)=>b-a)){const row=document.createElement('label');row.className='layer-row';const check=document.createElement('input');check.type='checkbox';check.checked=!hiddenLayers.has(y);check.onchange=()=>{check.checked?hiddenLayers.delete(y):hiddenLayers.add(y);scheduleSave();invalidate();};const label=document.createElement('span');label.textContent=`Слой ${y}`;const count=document.createElement('span');count.textContent=`${blocks.filter(b=>b.y===y).length} бл.`;row.append(check,label,count);target.append(row);}}
 $('#all-layers').onclick=()=>{hiddenLayers.clear();renderLayers();scheduleSave();invalidate();};
-document.addEventListener('keydown',e=>{if(window.StudioFlowUI?.active()||window.StudioLoading?.busy()||$('#modal').open||window.StudioControlUI?.isOpen())return;const key=e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&key==='s'){e.preventDefault();e.target.blur();e.shiftKey?downloadProject():saveCurrent();}else if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;else if((e.ctrlKey||e.metaKey)&&key==='z'){e.preventDefault();e.shiftKey?redo():undo();}else if((e.ctrlKey||e.metaKey)&&key==='y'){e.preventDefault();redo();}else if(e.ctrlKey||e.metaKey||e.altKey)return;else if((e.key==='Enter'||e.code==='NumpadEnter')&&e.target.tagName!=='BUTTON'){if(window.StudioBlockUI?.open(transportPreview.blocks.get(selectedId)))e.preventDefault();}else if(e.code==='KeyF'){e.shiftKey?focusBlock(blocks.find(b=>b.id===selectedId)):fitScene();}else if(e.code==='Space'){e.preventDefault();setSimulationRunning(!simulationRunning);}else if(key==='v'||key==='м')setTool('select');else if(key==='b'||key==='и')setTool('build');else if(key==='w'||key==='ц')setTransformMode('move');else if(key==='e'||key==='у')setTransformMode('rotate');else if(key==='r'||key==='к')rotateSelected();else if(key==='delete'||key==='backspace'){e.preventDefault();deleteSelected();}else if(key==='/'){e.preventDefault();if(panel!=='library')$('[data-panel="library"]').click();$('#search').focus();}else if(key==='escape'){setTool('select');selectedId=null;updateSelection();invalidate();}});
+document.addEventListener('keydown',e=>{if(window.StudioFlowUI?.active()||window.StudioLoading?.busy()||$('#modal').open||window.StudioControlUI?.isOpen())return;const key=e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&key==='s'){e.preventDefault();e.target.blur();e.shiftKey?downloadProject():saveCurrent();}else if(['INPUT','TEXTAREA'].includes(e.target.tagName))return;else if((e.ctrlKey||e.metaKey)&&key==='z'){e.preventDefault();e.shiftKey?redo():undo();}else if((e.ctrlKey||e.metaKey)&&key==='y'){e.preventDefault();redo();}else if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='SELECT')return;else if((e.key==='Enter'||e.code==='NumpadEnter')&&e.target.tagName!=='BUTTON'){if(window.StudioBlockUI?.open(transportPreview.blocks.get(selectedId)))e.preventDefault();}else if(e.code==='KeyF'){e.shiftKey?focusBlock(blocks.find(b=>b.id===selectedId)):fitScene();}else if(e.code==='Space'){e.preventDefault();setSimulationRunning(!simulationRunning);}else if(key==='v'||key==='м')setTool('select');else if(key==='b'||key==='и')setTool('build');else if(key==='w'||key==='ц')setTransformMode('move');else if(key==='e'||key==='у')setTransformMode('rotate');else if(key==='r'||key==='к')rotateSelected();else if(key==='delete'||key==='backspace'){e.preventDefault();deleteSelected();}else if(key==='/'){e.preventDefault();if(panel!=='library')$('[data-panel="library"]').click();$('#search').focus();}else if(key==='escape'){setTool('select');selectedId=null;updateSelection();invalidate();}});
 loadPreferences();
 let startupProject=null,startupError=null;
 try{workspace=new Projects.Workspace(localStorage,builtinBlocks);startupProject=workspace.open();}

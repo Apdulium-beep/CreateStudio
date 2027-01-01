@@ -1,4 +1,5 @@
 import {emptyFlow,newNode,connect,arrange} from './flows.js';
+import {operation,useRustPlanning,runPlanning} from './rust-planning.js';
 
 const methods={
   milling:'Жернова',crushing:'Дробильные колёса',splashing:'Промывка гравия',pressing:'Механический пресс',
@@ -35,6 +36,134 @@ function notesFor(r,runs){
   return result.join(' ');
 }
 const rawMaterial=item=>/^minecraft:(cobblestone|water|lava|sand|dirt|gravel|clay|[a-z_]+_(log|stem|ore))$/.test(item)||item.startsWith('#');
+
+// Planner instances own their catalog. Switching the supply list reuses
+// the packed recipes and writes only the new base IDs before the payload.
+const packedCatalogs=new WeakMap();
+function packCatalog(recipes){
+  const index=new Map(),items=[];
+  function id(item){
+    if(!index.has(item)){
+      index.set(item,items.length);
+      items.push(item);
+    }
+    return index.get(item);
+  }
+  const values=[];
+  let count=0;
+  for(const recipe of recipes){
+    if(recipe.conditional||recipe.entity)continue;
+    count++;
+    values.push(recipe.inputs.length);
+    for(const input of recipe.inputs){
+      values.push(input.items.length);
+      for(const item of input.items)values.push(id(item));
+    }
+    values.push(recipe.products.length);
+    for(const output of recipe.products){
+      const increment=baseCost(recipe,output);
+      if(!Number.isFinite(increment))return null;
+      values.push(id(output.item),increment);
+    }
+  }
+  const packed={index,items,count,values:Float64Array.from(values),size:recipes.length};
+  packedCatalogs.set(recipes,packed);
+  return packed;
+}
+
+function reachableRust(recipes,bases){
+  if(!useRustPlanning(operation.reachable,recipes.length))return null;
+  const cached=packedCatalogs.get(recipes);
+  const catalog=cached?.size===recipes.length?cached:packCatalog(recipes);
+  if(!catalog)return null;
+  const {index,items,count,values}=catalog,extra=new Map(),outside=[];
+  const header=[0,bases.length];
+  for(const item of bases){
+    if(index.has(item)){
+      header.push(index.get(item));
+      continue;
+    }
+    if(!extra.has(item)){
+      extra.set(item,items.length+outside.length);
+      outside.push(item);
+    }
+    header.push(extra.get(item));
+  }
+  header[0]=items.length+outside.length;
+  header.push(count);
+  const result=runPlanning(operation.reachable,header,values);
+  if(!result)return null;
+  const costs=new Map();
+  for(let i=1;i<result.length;i+=2){
+    const item=result[i];
+    costs.set(item<items.length?items[item]:outside[item-items.length],result[i+1]);
+  }
+  return costs;
+}
+
+function rankRust(options,item,path,fluid,avoid,ingredients,costs){
+  if(!useRustPlanning(operation.rank,options.length))return null;
+  const values=[options.length];
+  for(const {recipe,output} of options){
+    const eligible=!path.length||!!fluid===!!output.fluid;
+    if(!eligible){
+      values.push(0,0,0,0);
+      continue;
+    }
+    const cost=baseCost(recipe,output);
+    if(!Number.isFinite(cost))return null;
+    values.push(1,Number(!recipe.entity),cost,recipe.inputs.length);
+    for(const [index,input] of recipe.inputs.entries()){
+      const seed=!!input.fluid!==!!output.fluid||output.amount*output.chance>input.amount;
+      const penalty=Number(input.amount===1&&output.amount>=4&&recipe.type==='minecraft:crafting_shapeless')*8;
+      const preferred=ingredients[recipe.id+'|'+index];
+      values.push(seed?input.items.indexOf(item)+1:0,penalty,input.items.length);
+      for(const id of input.items)
+        values.push(Number(avoid.has(id)),costs.get(id)??Infinity,rawMaterial(id)?1.5:3.25,Number(id===preferred));
+    }
+  }
+  const result=runPlanning(operation.rank,values);
+  if(!result)return null;
+  const candidates=[];
+  let offset=1;
+  while(offset<result.length){
+    const {recipe,output}=options[result[offset++]];
+    const reachable=!!result[offset++],rank=result[offset++];
+    const selected=recipe.inputs.map((input,index)=>{
+      const item=input.items[result[offset++]];
+      const seed=!!result[offset++],count=result[offset++];
+      const variants=Array.from(result.subarray(offset,offset+count),i=>input.items[i]);
+      offset+=count;
+      return {item,input,variants,index,seed};
+    });
+    candidates.push({recipe,output,selected,reachable,rank});
+  }
+  return candidates;
+}
+
+function rankJs(options,item,path,fluid,avoid,ingredients,costs){
+  const candidates=[];
+  for(const {recipe,output} of options){
+    if(path.length&&!!fluid!==!!output.fluid)continue;
+    const selected=[];let rank=baseCost(recipe,output),reachable=!recipe.entity;
+    for(const [index,input] of recipe.inputs.entries()){
+      const variants=input.items.filter(id=>!avoid.has(id));
+      // Copy recipes require an existing sample instead of a dependency on themselves.
+      const seed=!variants.length&&input.items.includes(item)&&
+        (!!input.fluid!==!!output.fluid||output.amount*output.chance>input.amount);
+      if(seed){variants.push(item);rank+=15;reachable=false;}
+      if(!variants.length)break;
+      const preferred=ingredients[recipe.id+'|'+index];
+      const best=variants.includes(preferred)?preferred:variants.reduce((a,b)=>(costs.get(b)??Infinity)<(costs.get(a)??Infinity)?b:a);
+      const price=costs.get(best);if(price==null)reachable=false;
+      rank+=price??(rawMaterial(best)?1.5:3.25);
+      if(input.amount===1&&output.amount>=4&&recipe.type==='minecraft:crafting_shapeless')rank+=8;
+      selected.push({item:best,input,variants,index,seed});
+    }
+    if(selected.length===recipe.inputs.length)candidates.push({recipe,output,selected,reachable,rank:rank+(reachable?0:100)});
+  }
+  return candidates;
+}
 // A single recipe can guarantee part of a drop and roll more of the same
 // item independently. A material has one production choice per recipe.
 function combineResults(recipe){
@@ -118,6 +247,11 @@ export class ProductionPlanner{
     // Avoid re-indexing the entire modpack on every switch.
     const signature=bases.join('|');
     if(this.costCache.has(signature))return this.costCache.get(signature);
+    const cost=reachableRust(this.recipes,bases)??this.reachableJs(bases);
+    if(this.costCache.size>=4)this.costCache.delete(this.costCache.keys().next().value);
+    this.costCache.set(signature,cost);return cost;
+  }
+  reachableJs(bases){
     const cost=new Map(bases.map(item=>[item,0]));
     // Positively weighted dependencies. A recycling loop cannot produce its
     // own starting stock, and an unresolved tag is never treated as free.
@@ -139,8 +273,7 @@ export class ProductionPlanner{
       }
       if(!improved)break;
     }
-    if(this.costCache.size>=4)this.costCache.delete(this.costCache.keys().next().value);
-    this.costCache.set(signature,cost);return cost;
+    return cost;
   }
   plan({target,amount=1,bases=[],overrides={},ingredients={},depth=8,transport=true,byproducts=true,expandAssembly=true,name=id=>id,existing=[]}){
     if(!validItem(target))throw Error('Выбери конечный предмет.');
@@ -176,27 +309,9 @@ export class ProductionPlanner{
         if(path.length>=batch||d.nodes.length>135)warnings.add('Достигнут предел развёртки. Остальные входы оставлены сырьём.');
         return source(item,amount,fluid);
       }
-      const avoid=new Set([...path,item]),candidates=[];
-      for(const {recipe,output}of this.options.get(item)||[]){
-        if(path.length&&!!fluid!==!!output.fluid)continue;
-        const selected=[];let rank=baseCost(recipe,output),reachable=!recipe.entity;
-        for(const [index,input] of recipe.inputs.entries()){
-          const variants=input.items.filter(id=>!avoid.has(id));
-          // Copy recipes (for example a smithing template) need an existing
-          // sample. Surface that stock explicitly rather than chasing a loop.
-          const seed=!variants.length&&input.items.includes(item)&&
-            (!!input.fluid!==!!output.fluid||output.amount*output.chance>input.amount);
-          if(seed){variants.push(item);rank+=15;reachable=false;}
-          if(!variants.length)break;
-          const preferred=ingredients[recipe.id+'|'+index];
-          const best=variants.includes(preferred)?preferred:variants.reduce((a,b)=>(costs.get(b)??Infinity)<(costs.get(a)??Infinity)?b:a);
-          const price=costs.get(best);if(price==null)reachable=false;
-          rank+=price??(rawMaterial(best)?1.5:3.25);
-          if(input.amount===1&&output.amount>=4&&recipe.type==='minecraft:crafting_shapeless')rank+=8;
-          selected.push({item:best,input,variants,index,seed});
-        }
-        if(selected.length===recipe.inputs.length)candidates.push({recipe,output,selected,reachable,rank:rank+(reachable?0:100)});
-      }
+      const avoid=new Set([...path,item]),options=this.options.get(item)||[];
+      const candidates=rankRust(options,item,path,fluid,avoid,ingredients,costs)??
+        rankJs(options,item,path,fluid,avoid,ingredients,costs);
       candidates.sort((a,b)=>a.rank-b.rank||a.recipe.id.localeCompare(b.recipe.id));
       const override=overrides[item];
       const chosen=candidates.find(v=>v.recipe.id===override),best=chosen||candidates[0];

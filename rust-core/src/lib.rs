@@ -1,5 +1,7 @@
 mod kinetics;
 #[cfg(target_arch = "wasm32")]
+mod planning;
+#[cfg(target_arch = "wasm32")]
 mod logistics;
 #[cfg(target_arch = "wasm32")]
 mod processing;

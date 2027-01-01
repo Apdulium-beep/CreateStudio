@@ -1,8 +1,9 @@
-import {goalOf,demandRows,batchOptions} from './batch-data.js';
+import {goalOf,demandRows,batchOptions,inventoryMetrics} from './batch-data.js';
 import {estimate} from './duration.js';
 import {recalculate} from './recalculate.js';
 import {sourceChoice} from './planner.js';
 import {issues,emptyFlow,newNode,connect,arrange,readFlows,MAX_NODES} from './flows.js';
+import {operation,useRustPlanning,runPlanning} from './rust-planning.js';
 
 const keyOf=n=>JSON.stringify([n.type,n.recipe,n.cycle?.kind,n.inputs.map(p=>p.item),n.outputs.map(p=>p.item)]);
 const signature=(plan)=>JSON.stringify([plan.bases.slice().sort(),Object.entries(plan.overrides).sort(),Object.entries(plan.ingredients).sort()]);
@@ -37,11 +38,8 @@ function moveSettings(draft,before){
   return draft;
 }
 function metrics(d,opts,network){
-  const rows=demandRows(d,opts);
-  const missing=rows.filter(r=>r.missing>0);
+  const {rows,missing,material,lack}=inventoryMetrics(d,opts);
   const time=estimate(d,network);
-  const material=rows.reduce((s,r)=>s+r.amount/(r.fluid?1000:1),0);
-  const lack=missing.reduce((s,r)=>s+r.missing/Math.max(1,r.amount),0);
   const seconds=time?.total??1e30;
   const preference=opts.priority==='material'?[material,seconds]:[seconds,material];
   return {rows,missing,material,time,score:[Number(!!missing.length),lack,...preference]};
@@ -64,7 +62,52 @@ export function achievable(d){
   }catch{return null;}
   return lo;
 }
-function variants(result,opts){
+function variantsRust(result,opts){
+  const {stages,flow:{plan}}=result;
+  const choices=stages.reduce((count,stage)=>count+stage.candidates.length,stages.length);
+  if(!useRustPlanning(operation.variants,choices))return null;
+  const stock=opts.stock||{},values=[stages.length];
+  for(const stage of stages){
+    const allowSource=stage.item!==plan.target&&stage.choice!==sourceChoice;
+    values.push(Number(allowSource),stage.amount,stock[stage.item]??0,stage.candidates.length);
+    for(const c of stage.candidates){
+      if(c.recipe.conditional){
+        values.push(1,0,0,0,0,0);
+        continue;
+      }
+      const {entity}=c.recipe;
+      values.push(0,Number(stage.choice===c.recipe.id),Number(c.reachable),Number(!!entity),
+        Number(stock[entity]>0),c.selected.length);
+      for(const row of c.selected){
+        const selected=row.variants.indexOf(row.item);
+        values.push(selected,row.variants.length);
+        for(const [index,item] of row.variants.entries())
+          values.push(index!==selected&&item===row.item?0:stock[item]??0);
+      }
+    }
+  }
+  const output=runPlanning(operation.variants,values);
+  if(!output)return null;
+  const options=[];
+  let offset=1;
+  while(offset<output.length){
+    const weight=output[offset++],stage=stages[output[offset++]],type=output[offset++];
+    const candidate=type?stage.candidates[output[offset++]]:null;
+    const data={...plan,overrides:{...plan.overrides,[stage.item]:candidate?.recipe.id??sourceChoice}};
+    if(type>=2){
+      data.ingredients={...plan.ingredients};
+      const count=type===2?1:output[offset++];
+      for(let i=0;i<count;i++){
+        const row=candidate.selected[output[offset++]];
+        data.ingredients[candidate.recipe.id+'|'+row.index]=row.variants[output[offset++]];
+      }
+    }
+    options.push({data,weight});
+  }
+  return options;
+}
+
+function variantsJs(result,opts){
   const options=[],stock=opts.stock||{};
   function add(data,weight){
     options.push({data,weight});
@@ -215,7 +258,8 @@ export function* searchRecipes(current,planner,{name=id=>id,network=null,limit=1
     if(routes.has(fingerprint))continue;
     routes.add(fingerprint);
     if(priority<12&&queue.length<limit*3){
-      for(const variant of variants(result,opts))enqueue(variant.data,priority+variant.weight+1);
+      const alternatives=variantsRust(result,opts)??variantsJs(result,opts);
+      for(const variant of alternatives)enqueue(variant.data,priority+variant.weight+1);
       queue.sort((a,b)=>a.priority-b.priority);
     }
     if(fingerprint===originalShape||issues(flow,new Set()).length)continue;

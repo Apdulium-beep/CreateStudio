@@ -1,5 +1,6 @@
 import {goalOf,roleOf,operationCount,isJoin,lineCounts} from './batch-data.js';
 import {newNode,connect,pruneEdges,nodeHeight,WIDTH} from './flows.js';
+import {operation,useRustPlanning,runPlanning} from './rust-planning.js';
 
 const zero=1e-8;
 const number=n=>{
@@ -10,7 +11,7 @@ const number=n=>{
 };
 const match=(a,b)=>a.item===b.item&&!!a.fluid===!!b.fluid;
 const bundle=(map,key,v)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(v);};
-export function graph(d){
+export function graph(d,steps=null){
   const nodes=new Map(d.nodes.map(n=>[n.id,n]));
   const parents=new Map(),children=new Map();
   for(const edge of d.edges){
@@ -18,11 +19,28 @@ export function graph(d){
     const out=from?.outputs.find(p=>p.id===edge.out),input=to?.inputs.find(p=>p.id===edge.input);
     if(!out||!input)throw Error('Проверь оборванную связь на листе.');
     const step={from,to,out,input,edge};
+    steps?.push(step);
     bundle(parents,input,step);bundle(children,out,step);
   }
   // Restrict work to the ancestors of the edited demand. A separate
   // experiment on the same sheet cannot change the cost of this product.
   const order=(node,port=null)=>{
+    if(useRustPlanning(operation.ancestors,nodes.size+d.edges.length)){
+      const byIndex=[...new Set([...nodes.values(),node])];
+      const indices=new Map(byIndex.map((n,i)=>[n,i]));
+      const values=[indices.get(node),byIndex.length];
+      for(const n of byIndex){
+        const links=(n===node&&port?[port]:n.inputs).flatMap(p=>parents.get(p)||[]);
+        values.push(links.length);
+        for(const row of links)values.push(indices.get(row.from),Number(!!row.input.item&&match(row.out,row.input)));
+      }
+      const result=runPlanning(operation.ancestors,values);
+      if(result){
+        if(result[0]===1)throw Error('Петля в маршруте «'+byIndex[result[1]].title+'». Разорви цикл для автоматического расчёта.');
+        if(result[0]===2)throw Error('Проверь предмет или жидкость на входе «'+byIndex[result[1]].title+'».');
+        return Array.from(result.subarray(1),index=>byIndex[index]);
+      }
+    }
     const seen=new Set(),pending=new Set(),result=[];
     function visit(n){
       if(pending.has(n))throw Error('Петля в маршруте «'+n.title+'». Разорви цикл для автоматического расчёта.');
@@ -89,6 +107,47 @@ function needed(output,children,shares){
   }
   return total;
 }
+
+function resizeRust(d,value,port,upstream,steps,children,updateTarget){
+  if(!steps)return false;
+  const order=upstream.slice().reverse();
+  const ports=[...new Set([...order.flatMap(n=>[...n.inputs,...n.outputs]),...steps.flatMap(row=>[row.out,row.input])])];
+  if(ports.some(p=>!Number.isFinite(p.amount)||p.amount<=0))return false;
+  const indices=new Map(ports.map((p,i)=>[p,i]));
+  const values=[indices.get(port),value,ports.length];
+  for(const p of ports)values.push(p.amount,Number(!!p.tool));
+  values.push(steps.length);
+  for(const row of steps)
+    values.push(indices.get(row.out),indices.get(row.input),Number(auxiliary(row)),Number(match(row.out,row.input)));
+  values.push(order.length);
+  for(const n of order){
+    values.push(n.inputs.length,...n.inputs.map(p=>indices.get(p)),n.outputs.length,...n.outputs.map(p=>indices.get(p)));
+    const runs=operationCount(n);
+    const split=n.type==='split'&&n.inputs.length===1&&n.outputs.every(p=>match(p,n.inputs[0]))&&!runs;
+    const mix=isJoin(n)?n.mix:null;
+    values.push(runs||0,Number(split),Number(!!mix));
+    if(mix)values.push(...mix);
+  }
+  const result=runPlanning(operation.resize,values);
+  if(!result)return false;
+  port.amount=result[0];
+  updateTarget();
+  let offset=1;
+  while(offset<result.length){
+    const node=order[result[offset++]],runs=result[offset++];
+    if(runs)replaceRuns(node,runs);
+    const wanted=[];
+    for(const output of node.outputs){
+      output.amount=result[offset++];
+      wanted.push(result[offset++]);
+    }
+    for(const [index,output] of node.outputs.entries())
+      updateOutput(d,node,output,children.get(output)||[],wanted[index]);
+    for(const input of node.inputs)input.amount=result[offset++];
+  }
+  return true;
+}
+
 // Reuse the ratios on the sheet (including manual quantities, selected
 // ingredients and user-edited links). No recipe resolver is run on a resize.
 export function recalculate(flow,value,options={}){
@@ -100,8 +159,16 @@ export function recalculate(flow,value,options={}){
   const main=goal?.port===port;
   if(main&&d.plan&&(!Number.isSafeInteger(value)||value<1||value>100000))throw Error('Размер партии — от 1 до 100 000.');
   if(!main&&['extra','side'].includes(roleOf(target)))throw Error('Рассчитывай от основного результата. Отводы зависят от него.');
-  const {order,parents,children}=graph(d),upstream=order(target,port);
+  const steps=useRustPlanning(operation.resize,d.nodes.length+d.edges.length)?[]:null;
+  const {order,parents,children}=graph(d,steps),upstream=order(target,port);
   if(!parents.has(port))throw Error('У выбранного входа нет поставщика.');
+  const updateTarget=()=>{
+    if(!main||!d.plan)return;
+    const original=d.plan.amount;
+    d.plan.amount=value;
+    if(original!==value&&d.name.endsWith(' × '+original))d.name=(d.name.slice(0,-String(original).length)+value).slice(0,100);
+  };
+  if(resizeRust(d,value,port,upstream,steps,children,updateTarget))return d;
   const shares=new Map();
   for(const node of upstream)for(const p of node.inputs){
     const rows=parents.get(p)||[];
@@ -114,11 +181,7 @@ export function recalculate(flow,value,options={}){
     }
   }
   port.amount=number(value);
-  if(main&&d.plan){
-    const original=d.plan.amount;
-    d.plan.amount=value;
-    if(original!==value&&d.name.endsWith(' × '+original))d.name=(d.name.slice(0,-String(original).length)+value).slice(0,100);
-  }
+  updateTarget();
   const touched=new Set([port]);
   for(const n of upstream.reverse().slice(1)){
     const requests=n.outputs.map(p=>({p,rows:children.get(p)||[],want:needed(p,children,shares)}));

@@ -1,3 +1,5 @@
+import {operation,useRustPlanning,runPlanning} from './rust-planning.js';
+
 // Optional extensions to version 1 flow documents. Existing documents remain
 // readable without an installed game or a current recipe catalogue.
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -73,7 +75,49 @@ export function goalOf(d){
   const port=node&&(d.plan?node.inputs.find(p=>p.item===d.plan.target):node.inputs.length===1?node.inputs[0]:null);
   return port?{node,port}:null;
 }
+function collectDemand(d,options){
+  if(!useRustPlanning(operation.demand,d.nodes.length))return null;
+  const grouped=new Map();
+  for(const n of runningFlow(d).nodes){
+    if(n.type!=='source')continue;
+    const supplies=n.entity?[{item:n.entity.id,amount:n.entity.count,entity:n.entity.name}]:n.outputs;
+    for(const p of supplies){
+      if(!p.item)continue;
+      if(!Number.isFinite(p.amount))return null;
+      if(!grouped.has(p.item)){
+        const row={item:p.item,amount:0,fluid:!!p.fluid,entity:p.entity,ids:[],
+          available:options.stock?.[p.item]??(options.strict?0:null)};
+        if(row.available!=null&&!Number.isFinite(row.available))return null;
+        grouped.set(p.item,{row,amounts:[]});
+      }
+      const {row,amounts}=grouped.get(p.item);
+      row.ids.push(n.id);
+      amounts.push(p.amount);
+    }
+  }
+  const values=[grouped.size];
+  for(const {row,amounts} of grouped.values()){
+    values.push(Number(row.fluid),Number(row.available!=null),row.available??0,amounts.length);
+    for(const amount of amounts)values.push(amount);
+  }
+  const result=runPlanning(operation.demand,values);
+  if(!result)return null;
+  let offset=2;
+  const rows=[],missing=[];
+  for(const {row} of grouped.values()){
+    row.amount=result[offset++];
+    row.missing=result[offset++];
+    rows.push(row);
+    if(row.missing>0)missing.push(row);
+  }
+  return {rows,missing,material:result[0],lack:result[1]};
+}
+
 export function demandRows(d,options=d.batch||{}){
+  return collectDemand(d,options)?.rows??demandRowsJs(d,options);
+}
+
+function demandRowsJs(d,options){
   const rows=new Map();
   for(const n of runningFlow(d).nodes){
     if(n.type!=='source')continue;
@@ -90,6 +134,16 @@ export function demandRows(d,options=d.batch||{}){
     r.missing=r.available==null?0:Number(Math.max(0,r.amount-r.available).toFixed(8));
   }
   return [...rows.values()];
+}
+
+export function inventoryMetrics(d,options){
+  const accelerated=collectDemand(d,options);
+  if(accelerated)return accelerated;
+  const rows=demandRowsJs(d,options);
+  const missing=rows.filter(r=>r.missing>0);
+  const material=rows.reduce((s,r)=>s+r.amount/(r.fluid?1000:1),0);
+  const lack=missing.reduce((s,r)=>s+r.missing/Math.max(1,r.amount),0);
+  return {rows,missing,material,lack};
 }
 
 // A mixed order keeps both independent routes on the sheet when it shrinks

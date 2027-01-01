@@ -1,5 +1,6 @@
 import {goalOf,operationCount,runningFlow} from './batch-data.js';
 import {graph} from './recalculate.js';
+import {operation,useRustPlanning,runPlanning} from './rust-planning.js';
 
 export const defaults={rpm:32,feed:60,length:8};
 const fixedTicks={smelting:200,blasting:100,smoking:100,campfire_cooking:600};
@@ -83,6 +84,35 @@ export function stageTime(n,options={},network=null){
     detail,linked:!!linked&&settings.rpm==null};
 }
 
+function scheduleRust(chain,parents,goal,batch,network){
+  if(!useRustPlanning(operation.schedule,chain.length))return null;
+  const stages=[],indices=new Map(),values=[chain.length];
+  for(const n of chain){
+    const stage=stageTime(n,batch,network);
+    const {seconds,span,rounds,bundle,runs,type}=stage;
+    if(![seconds,span,rounds,bundle,runs].every(Number.isFinite)||runs<=0)return null;
+    const links=[];
+    for(const p of n===goal.node?[goal.port]:n.inputs){
+      const suppliers=parents.get(p);
+      if(!suppliers?.length)throw Error('Для «'+n.title+'» не указан источник материала.');
+      for(const row of suppliers)links.push(indices.get(row.from.id),Number(!!p.tool));
+    }
+    values.push(seconds,span,rounds,bundle,runs,Number(type==='pass'&&!seconds),links.length/2);
+    for(const value of links)values.push(value);
+    indices.set(n.id,stages.length);
+    stages.push(stage);
+  }
+  const result=runPlanning(operation.schedule,values);
+  if(!result)return null;
+  for(const [index,stage] of stages.entries()){
+    const offset=1+3*index;
+    stage.start=result[offset];
+    stage.first=result[offset+1];
+    stage.end=result[offset+2];
+  }
+  return stages;
+}
+
 // A streaming estimate, in seconds. Stages run concurrently. Each consumer
 // waits for all its inputs, starts when its first run is supplied, and cannot
 // finish before its own final cycle after the last input. A pair of independent
@@ -94,7 +124,14 @@ export function estimate(d,network=null){
   try{
     const {order,parents}=graph(d),chain=order(goal.node,goal.port),rows=new Map();
     let bottleneck=null,stopped=null;
-    for(const n of chain){
+    const accelerated=scheduleRust(chain,parents,goal,d.batch,network);
+    if(accelerated){
+      for(const stage of accelerated){
+        if(stage.stopped&&!stopped)stopped=stage;
+        if(stage.span>(bottleneck?.span||0))bottleneck=stage;
+        rows.set(stage.id,stage);
+      }
+    }else for(const n of chain){
       const stage=stageTime(n,d.batch,network);
       if(stage.stopped&&!stopped)stopped=stage;
       let firstInput=0,lastInput=0;

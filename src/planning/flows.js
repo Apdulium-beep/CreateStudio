@@ -1,4 +1,5 @@
 import {batchOptions,nodeOptions,standby} from './batch-data.js';
+import {operation,useRustPlanning,runPlanning} from './rust-planning.js';
 export const TYPES={
   source:{name:'Источник',color:'#87b8a5',symbol:'↗'},
   process:{name:'Обработка',color:'#dfaf6c',symbol:'⚙'},
@@ -186,9 +187,25 @@ export function routeWaves(flow){
 }
 function levels(flow){
   const incoming=new Map(flow.nodes.map(n=>[n.id,0])),links=new Map(),level=new Map();
+  const nodeCount=incoming.size;
   for(const e of flow.edges){
     incoming.set(e.to,incoming.get(e.to)+1);
     if(!links.has(e.from))links.set(e.from,[]);links.get(e.from).push(e.to);
+  }
+  if(useRustPlanning(operation.levels,nodeCount+flow.edges.length)&&incoming.size===nodeCount&&[...links.keys()].every(id=>incoming.has(id))){
+    const ids=[...incoming.keys()];
+    const indices=new Map(ids.map((id,i)=>[id,i]));
+    const values=[ids.length];
+    for(const id of ids){
+      const destinations=links.get(id)||[];
+      values.push(destinations.length);
+      for(const to of destinations)values.push(indices.get(to));
+    }
+    const result=runPlanning(operation.levels,values);
+    if(result){
+      for(let i=1;i<result.length;i+=2)level.set(ids[result[i]],result[i+1]);
+      return {level,links};
+    }
   }
   const remaining=new Set(incoming.keys()),queue=[...remaining].filter(id=>!incoming.get(id));
   // A feedback loop has no first node. Break layout ties in document order without removing its edges.

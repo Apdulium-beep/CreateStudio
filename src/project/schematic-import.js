@@ -1,8 +1,8 @@
 // Read only Java structure templates. Never execute commands or copy arbitrary
 // block entity data (inventories, books, scripts, passengers) into the project.
 import {newProject,readProject,MAX_BLOCKS,MAX_FILE_BYTES} from './projects.js';
-import {validItemId,setFilter,filterSpec,motorRpm} from './block-controls.js';
-import {DIRECTIONS,cellKey} from './behavior.js';
+import {validItemId,setFilter,filterSpec,motorRpm} from '../simulation/block-controls.js';
+import {DIRECTIONS,cellKey} from '../simulation/behavior.js';
 
 const tooBig=()=>Error('Распакованная схематика превышает 32 МБ.');
 const corrupt=()=>Error('Повреждён файл NBT или используется другой формат схематики.');

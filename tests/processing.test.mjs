@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TransportPreview} from '../transport.js';
-import {pressStroke} from '../processing.js';
+import {TransportPreview} from '../src/simulation/transport.js';
+import {pressStroke} from '../src/simulation/processing.js';
 const recipe={id:'create:pressing/iron_ingot',type:'pressing',input:['minecraft:iron_ingot'],held:[],result:{item:'create:iron_sheet',count:1}};
 function fixture(kind='pressing'){const definitions={belt:{id:'create:belt',defaultState:{facing:'west',slope:'horizontal'}},machine:{id:kind==='pressing'?'create:mechanical_press':'create:deployer',defaultState:{facing:'down'}}},blocks=Array.from({length:7},(_,i)=>({id:i+1,key:'belt',x:-i,y:1,z:0,settings:{belt:{chain:'a',index:i,length:7,axis:'z'}}})),machine={id:100,key:'machine',x:-2,y:3,z:0,settings:{processing:{heldItem:'minecraft:oak_planks',heldCount:2}}};blocks.push(machine);const network={blocks:new Map([[1,{status:'powered',rpm:24}],[100,{status:'powered',rpm:32}]])},preview=new TransportPreview(),recipes=[kind==='pressing'?recipe:{id:'create:deploying/cogwheel',type:'deploying',input:['create:shaft'],held:['minecraft:oak_planks'],result:{item:'create:cogwheel',count:1},keepHeld:false}];preview.sync(blocks,definitions,network,recipes);return{preview,blocks,definitions,network,recipes};}
 const run=(p,n)=>{for(let i=0;i<Math.round(n/.05);i++)p.advance(.05);};

@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {arrange,emptyFlow,newNode,connect,pruneEdges,readFlows,issues,routeWaves,nodeHeight,WIDTH,diagramSVG,quantity} from '../flows.js';
-import {ProductionPlanner,processingForProfile} from '../planner.js';
+import {arrange,emptyFlow,newNode,connect,pruneEdges,readFlows,issues,routeWaves,nodeHeight,WIDTH,diagramSVG,quantity} from '../src/planning/flows.js';
+import {ProductionPlanner,processingForProfile} from '../src/planning/planner.js';
 import {recipeIndex} from '../resources/recipe-index.mjs';
-import {newProject} from '../projects.js';
-import {modelFlow,kineticFlow} from '../model-flow.js';
-import {TransportPreview} from '../transport.js';
-import {solveKinetics} from '../kinetics.js';
+import {newProject} from '../src/project/projects.js';
+import {modelFlow,kineticFlow} from '../src/planning/model-flow.js';
+import {TransportPreview} from '../src/simulation/transport.js';
+import {solveKinetics} from '../src/simulation/kinetics.js';
 import {LEGACY_IDS} from '../resources/library.mjs';
-import {reconcileBlocks} from '../behavior.js';
+import {reconcileBlocks} from '../src/simulation/behavior.js';
 
 const ore='minecraft:iron_ore',iron='minecraft:iron_ingot',flint='minecraft:flint',nugget='minecraft:iron_nugget';
 const cobble='minecraft:cobblestone',gravel='minecraft:gravel',sheet='create:iron_sheet',ids=new Set();

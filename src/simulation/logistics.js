@@ -1,5 +1,6 @@
 import {blockState} from './behavior.js';
 import {filterAccepts,readFilter,tunnelSides} from './block-controls.js';
+import {reachesBeltPosition} from './belt-packets.js';
 
 const steps={north:[0,0,-1],east:[1,0,0],south:[0,0,1],west:[-1,0,0],up:[0,1,0],down:[0,-1,0]};
 const face=([x,y,z])=>x?(x>0?'east':'west'):z?(z>0?'south':'north'):y>0?'up':'down';
@@ -117,7 +118,7 @@ export function tunnelGate(t,p,chain,old,next,sign){
   if(!t.tunnels.size)return null;
   for(const b of chain){
     const gate=t.tunnels.get(b.id),i=b.settings.belt.index;
-    if(!gate||(i-old)*sign<-.03||(i-next)*sign>.03)continue;
+    if(!gate||!reachesBeltPosition(i,old,next,sign))continue;
     const d=[Math.sign(chain.at(-1).x-chain[0].x)*sign,0,Math.sign(chain.at(-1).z-chain[0].z)*sign];
     const front=face(d),back=face(opposite(d));
     const allows=side=>filterAccepts(readFilter(gate.block,side),p.item);

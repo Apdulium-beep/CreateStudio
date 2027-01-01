@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {solveKinetics,kineticInfo,KineticClock,modelMotion} from '../kinetics.js';
-import {stressRules,parseStressConfig,reviewModel} from '../stress.js';
-import {newProject,readProject} from '../projects.js';
-import {starterCatalog} from '../starter.js';
-import {workshopModel} from '../workshop-models.js';
+import {solveKinetics,kineticInfo,KineticClock,modelMotion} from '../src/simulation/kinetics.js';
+import {stressRules,parseStressConfig,reviewModel} from '../src/simulation/stress.js';
+import {newProject,readProject} from '../src/project/projects.js';
+import {starterCatalog} from '../src/project/starter.js';
+import {workshopModel} from '../src/scene/workshop-models.js';
 import {createParts} from '../resources/adapters.mjs';
 
 const defs=Object.fromEntries(starterCatalog(['stone','casing','press','shaft','gear','largegear'].map(key=>({key,mod:key==='stone'?'minecraft':'create'}))).map(d=>[d.key,d]));

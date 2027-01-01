@@ -1,6 +1,6 @@
 {
   "name": "create-studio",
-  "version": "0.11.0",
+  "version": "1.0.0-beta",
   "productName": "Create Studio",
   "main": "desktop/main.cjs",
   "private": true,
@@ -9,10 +9,11 @@
   "scripts": {
     "start": "node server.mjs",
     "check": "node tools/check.mjs",
-    "build": "esbuild scene3d.js --bundle --format=iife --target=es2020 --minify --legal-comments=eof --outfile=renderer.bundle.js",
+    "build": "esbuild src/scene/scene3d.js --bundle --format=iife --target=es2020 --minify --legal-comments=eof --outfile=renderer.bundle.js",
+    "build:wasm": "node tools/build-wasm.mjs && esbuild src/scene/scene3d.js --bundle --format=iife --target=es2020 --minify --legal-comments=eof --loader:.wasm=binary --inject:./tools/rust-renderer-init.mjs --outfile=renderer.bundle.js",
     "test": "node --test tests/*.test.mjs",
     "desktop": "electron .",
-    "package:win": "npm run build && node tools/package-desktop.mjs"
+    "package:win": "npm run build:wasm && node tools/package-desktop.mjs"
   },
   "engines": {
     "node": ">=22.12"
@@ -21,6 +22,7 @@
     "three": "0.182.0"
   },
   "devDependencies": {
+    "@electron/asar": "4.3.4",
     "@electron/packager": "20.3.1",
     "electron": "45.8.2",
     "esbuild": "0.27.2"

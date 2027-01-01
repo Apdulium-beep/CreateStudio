@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {BlockGizmo} from '../gizmo.js';
+import {BlockGizmo} from '../src/scene/gizmo.js';
 const axes={x:new THREE.Vector3(1,0,0),y:new THREE.Vector3(0,1,0),z:new THREE.Vector3(0,0,1)};
 function fixture(){const world=new THREE.Scene(),gizmo=new BlockGizmo(world,{labelFactory:()=>null}),camera=new THREE.OrthographicCamera(-4,4,4,-4,.1,100);camera.position.set(4,3,5);camera.lookAt(0,.5,0);camera.updateMatrixWorld(true);gizmo.update({id:1,x:0,y:0,z:0},'move',true,1/78);world.updateMatrixWorld(true);return{gizmo,camera};}
 test('all six signed arrows and three rotation rings are visible and pickable together',()=>{const {gizmo,camera}=fixture();assert.equal(gizmo.picks.length,9);assert.equal(gizmo.groups.move.visible,true);assert.equal(gizmo.groups.rotate.visible,true);for(const axis of ['x','y','z'])for(const sign of [-1,1]){const point=gizmo.center.clone().addScaledVector(axes[axis],sign*1.43).project(camera),ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(point.x,point.y),camera);const hit=gizmo.pick(ray);assert.equal(hit?.key,`move:${axis}:${sign}`);}gizmo.update({id:1,x:0,y:0,z:0},'rotate',true,1/78);assert.equal(gizmo.groups.move.visible,true);assert.equal(gizmo.groups.rotate.visible,true);});

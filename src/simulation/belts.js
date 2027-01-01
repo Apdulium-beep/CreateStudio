@@ -1,4 +1,4 @@
-import {axisOf} from './interaction.js';
+import {axisOf} from '../scene/interaction.js';
 import {blockState} from './behavior.js';
 const axes=['x','y','z'],idOf=(b,defs)=>defs[b.key]?.id||(b.key==='shaft'?'create:shaft':b.key==='belt'?'create:belt':b.key),cell=b=>`${b.x},${b.y},${b.z}`;
 export const isBelt=(b,defs={})=>!!b&&idOf(b,defs)==='create:belt';

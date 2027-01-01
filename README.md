@@ -10,14 +10,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Apdulium-beep/CreateStudio/releases/latest"><img src="https://img.shields.io/github/v/release/Apdulium-beep/CreateStudio?style=flat-square&amp;label=release&amp;color=d6b17a&amp;labelColor=29292b" alt="Последний релиз"></a>
+  <a href="https://github.com/Apdulium-beep/CreateStudio/releases/tag/v1.0.0-beta"><img src="https://img.shields.io/badge/version-1.0.0%20Beta-d6b17a?style=flat-square&amp;labelColor=29292b" alt="Create Studio 1.0.0 Beta"></a>
   <img src="https://img.shields.io/badge/Windows-x64-d6b17a?style=flat-square&amp;labelColor=29292b" alt="Windows x64">
   <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1-b0bca1?style=flat-square&amp;labelColor=29292b" alt="Профили Minecraft 1.20.1 и 1.21.1">
-  <img src="https://img.shields.io/badge/status-Beta%201-c4a283?style=flat-square&amp;labelColor=29292b" alt="Бета 1">
+  <img src="https://img.shields.io/badge/status-Beta-c4a283?style=flat-square&amp;labelColor=29292b" alt="Бета-версия">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Apdulium-beep/CreateStudio/releases/latest"><img src="docs/download.svg" alt="Скачать для Windows x64 — portable ZIP" width="310"></a>
+  <a href="https://github.com/Apdulium-beep/CreateStudio/releases/download/v1.0.0-beta/CreateStudio-1.0.0-beta-Windows-x64.zip"><img src="docs/download.svg" alt="Скачать Create Studio 1.0.0 Beta для Windows x64 — ZIP" width="310"></a>
 </p>
 
 <p align="center">
@@ -35,7 +35,9 @@
 
 ## Собери идею до запуска Minecraft
 
-В **Create Studio 0.11.0 Beta 1** у каждой фермы есть свой проект. В нём можно держать 3D-модель, блок-схемы нескольких вариантов производства и готовые файлы для переноса в игру.
+В **Create Studio 1.0.0 Beta** можно спроектировать механизм и производственную линию до запуска Minecraft. Собери 3D-модель, проверь передачу вращения и движение предметов, рассчитай маршрут по рецептам и сохрани результат в проекте.
+
+![Стартовый экран Create Studio](docs/screenshots/start.png)
 
 <table>
   <tr>
@@ -70,13 +72,15 @@
   </tr>
 </table>
 
+![3D-редактор Create Studio](docs/screenshots/editor.png)
+
 <a id="start"></a>
 
 ## Три шага до первого механизма
 
 ### 1. Открой мастерскую
 
-[Скачай Windows-сборку](https://github.com/Apdulium-beep/CreateStudio/releases/latest), распакуй **весь ZIP** и запусти **Create Studio.exe**. Устанавливать Node.js или Java для запуска приложения не нужно.
+Скачай [Windows ZIP](https://github.com/Apdulium-beep/CreateStudio/releases/download/v1.0.0-beta/CreateStudio-1.0.0-beta-Windows-x64.zip), распакуй **весь архив** и запусти **Create Studio.exe**. Устанавливать Node.js или Java для запуска приложения не нужно.
 
 Попробуй **+ 8 слитков** над сценой. Когда пресс закончит работу, щёлкни правой кнопкой по выходному сундуку. Внутри окажутся восемь листов. Для демонстрации доступны собственные упрощённые модели и учебные рецепты.
 
@@ -190,9 +194,9 @@
 
 Колесо над квадратиком настройки меняет значение без масштабирования сцены. Клавиши инструментов работают в русской и английской раскладке.
 
-## Что учитывает предпросмотр
+## Возможности и ограничения предпросмотра
 
-| Функция | Возможности и ограничения версии 0.11.0 |
+| Функция | Возможности и ограничения |
 | :--- | :--- |
 | Модели и вращение | JSON, multipart, наследование, часть OBJ и адаптеры кинематики. Некоторые динамические модели требуют отдельных адаптеров. Расчёт SU охватывает поддерживаемые механизмы. Условия работы колёс и ветряков задаются вручную. |
 | Предметы | Горизонтальные ленты, жёлоба, шлюзы, поддерживаемые ответвления тоннелей, депо, сундуки и хранилища. Запасы и счётчики временные, сброс очищает их. |
@@ -200,46 +204,6 @@
 | Планирование | Поддерживаемые JSON-рецепты из JAR, теги, простые таблицы добычи мобов, шансы и пошаговая сборка. Динамические обработчики JEI и скрипты сервера могут менять правила в игре. Расчёт помогает выбрать маршрут и не гарантирует минимум ресурсов. |
 | Документы | До 60 листов по 300 этапов. Блок-схема описывает производство. Её создание не размещает блоки автоматически. SVG сохраняет рисунок, JSON — редактируемые данные. |
 | Схематики | Java-структуры NBT, в том числе gzip. До 15 000 блоков в области 65 × 33 × 65. При импорте сохраняется первая палитра, поддерживаемые состояния и настройки. Сущности, инвентари и произвольные данные модов не переносятся. |
-
-Экспорт проверен чтением NBT, повторным открытием конструкции в редакторе и запуском пробной партии. Установку схематики в Minecraft через Schematicannon ещё нужно проверить в игре.
-
-## Для разработчиков
-
-**Node.js 22.12+** · JavaScript · Three.js · Electron
-
-```powershell
-npm ci
-npm run build
-npm run desktop
-```
-
-<details>
-<summary><strong>Проверки, сборка и устройство проекта</strong></summary>
-
-```powershell
-npm run check
-npm test
-npm run package:win
-```
-
-Windows-приложение собирается в `dist/v0.11.0/Create Studio-win32-x64/`. Браузерный просмотр через `npm start` доступен на `127.0.0.1:4173`. Импорт JAR и работа с папками доступны в приложении Electron.
-
-| Каталог / файл | Назначение |
-| :--- | :--- |
-| `app.js`, `library-ui.js` | Проекты, каталог и инструменты редактора |
-| `scene3d.js`, `gizmo.js`, `model-outline.js` | Сцена, трансформации и выделение |
-| `projects.js`, `desktop/project-folders.cjs` | Формат, черновики и обновление файлов проекта |
-| `flows.js`, `planner.js`, `model-flow.js` | Блок-схемы, расчёт рецептов и разбор 3D-модели |
-| `schematic.js`, `schematic-import.js` | Экспорт и открытие Java-структур NBT |
-| `kinetics.js`, `transport.js`, `processing.js` | Предпросмотр механизмов и предметов |
-| `resources/` | Чтение JAR, состояний, моделей и рецептов |
-| `desktop/` | Оболочка приложения и файловые диалоги |
-| `tests/` | Проверки логики и синтетическая геометрия без игровых ресурсов |
-| `tools/` | Проверка синтаксиса и упаковка приложения |
-
-Временная папка упаковки удаляется автоматически. Зависимости, сборки и пользовательские проекты исключены из Git.
-
-</details>
 
 ---
 

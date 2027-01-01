@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ProductionPlanner} from '../planner.js';
-import {tutorial} from '../starter.js';
-import {operationCount,demandRows,goalOf,roleOf} from '../batch-data.js';
-import {estimate,prettyTime} from '../duration.js';
-import {newNode,emptyFlow,connect,readFlows,issues,diagramSVG} from '../flows.js';
-import {editChance,recalculate} from '../recalculate.js';
-import {optimize,achievable,searchRecipes} from '../optimizer.js';
-import {newProject} from '../projects.js';
-import '../batch-ui.js';
+import {ProductionPlanner} from '../src/planning/planner.js';
+import {tutorial} from '../src/project/starter.js';
+import {operationCount,demandRows,goalOf,roleOf} from '../src/planning/batch-data.js';
+import {estimate,prettyTime} from '../src/planning/duration.js';
+import {newNode,emptyFlow,connect,readFlows,issues,diagramSVG} from '../src/planning/flows.js';
+import {editChance,recalculate} from '../src/planning/recalculate.js';
+import {optimize,achievable,searchRecipes} from '../src/planning/optimizer.js';
+import {newProject} from '../src/project/projects.js';
+import '../src/ui/batch-ui.js';
 
 const gold='minecraft:gold_ingot',raw='minecraft:raw_gold',cobble='minecraft:cobblestone',quartz='minecraft:quartz',iron='minecraft:iron_ingot';
 const planner=new ProductionPlanner(tutorial);

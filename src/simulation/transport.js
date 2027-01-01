@@ -3,6 +3,7 @@ import {ProcessingPreview} from './processing.js';
 import {filterAccepts,normalizeFilter,validItemId} from './block-controls.js';
 import {syncLogistics,tickTransfers,detectorState,tunnelGate,tickSaws,feedSaw,fromStore,extract} from './logistics.js';
 import {InventoryPreview,inventorySlots} from './storage.js';
+import {BELT_PACKET_GAP,POSITION_EPSILON,reachesBeltPosition} from './belt-packets.js';
 const directions={north:[0,0,-1],south:[0,0,1],east:[1,0,0],west:[-1,0,0]},key=b=>`${b.x},${b.y},${b.z}`;
 const legacy={belt:'create:belt',chest:'minecraft:chest',depot:'create:depot',funnel:'create:andesite_funnel'};
 const idOf=(b,defs)=>defs[b.key]?.id||legacy[b.key]||b.key;
@@ -26,21 +27,80 @@ export class TransportPreview extends InventoryPreview{
   funnelMode(f){if(f.state.powered==='true')return 'paused';if(f.state.shape==='pushing')return 'push';if(f.state.shape==='pulling')return 'pull';if(f.state.shape==='retracted'||f.state.shape==='extended'){const speed=this.chainSpeed(this.chains.get(f.belt.settings.belt.chain)||[f.belt]),chain=this.chains.get(f.belt.settings.belt.chain),a=chain?.[0],z=chain?.at(-1);if(!speed||!a||!z)return 'paused';const d=directions[f.state.facing],dot=(z.x-a.x)*d[0]+(z.z-a.z)*d[2];return Math.sign(dot)*Math.sign(speed)>0?'push':'pull';}return 'paused';}
   detect(id){return detectorState(this,id);}
   add(id,item,count=1){if(!validItemId(item)||!Number.isInteger(count)||count<1||count>64)throw Error('Укажи ID предмета и количество от 1 до 64');const b=this.blocks.get(id);if(!b)throw Error('Блок больше не существует');if(this.inventories.has(id)){const chute=this.chutes.get(id);if(chute&&!filterAccepts(chute.filter,item))throw Error('Фильтр жёлоба не принимает этот предмет');if(this.room(id,item)<count)throw Error('В пробном хранилище недостаточно места');this.deposit(id,item,count,'placed');}else if(b.settings?.belt&&canCarry(b,this.definitions[b.key])){this.spawn(b,item,count);}else throw Error('Выбери транспортирующий ремень или поддерживаемое хранилище');this.added+=count;this.revision++;}
-  spawn(b,item,count,options={}){if(this.packets.length>=256)throw Error('В пробе уже 256 стопок; очисти её или разгрузи ленту');const chain=this.chains.get(b.settings.belt.chain);if(!chain)throw Error('Сначала натяни ремень между валами');const position=options.position??b.settings.belt.index;if(this.packets.some(p=>p.chain===b.settings.belt.chain&&Math.abs(p.position-position)<.449))throw Error('На этом месте ленты уже лежит предмет');const packet={id:this.nextId++,chain:b.settings.belt.chain,members:chain.map(b=>b.id),length:chain.length,item,count,position,previous:position,status:'waiting',skipMachines:options.skipMachines||[]};this.packets.push(packet);this.revision++;return packet;}
+  spawn(b,item,count,options={}){
+    if(this.packets.length>=256)throw Error('В пробе уже 256 стопок; очисти её или разгрузи ленту');
+    const chainId=b.settings.belt.chain,chain=this.chains.get(chainId);
+    if(!chain)throw Error('Сначала натяни ремень между валами');
+    const position=options.position??b.settings.belt.index,gap=BELT_PACKET_GAP-POSITION_EPSILON;
+    // A new packet is drawn throughout the interpolated step.
+    const occupied=this.packets.some(p=>p.count&&p.chain===chainId&&
+      position>Math.min(p.previous,p.position)-gap&&position<Math.max(p.previous,p.position)+gap);
+    if(occupied)throw Error('На этом месте ленты уже лежит предмет');
+    const packet={id:this.nextId++,chain:chainId,members:chain.map(b=>b.id),length:chain.length,item,count,position,previous:position,status:'waiting',skipMachines:options.skipMachines||[]};
+    this.packets.push(packet);this.revision++;return packet;
+  }
+  receiveExact(funnel,sorted,packetIndex,chain,sign){
+    const first=sorted[packetIndex],index=funnel.belt.settings.belt.index,wanted=funnel.filter.count;
+    if(this.room(funnel.storage.id,first.item)<wanted)return 0;
+    const batch=[first];
+    let remaining=wanted-first.count,front=index;
+    // Fill an exact request from touching stacks at the intake, without merging them.
+    for(let i=packetIndex+1;remaining>0&&i<sorted.length;i++){
+      const p=sorted[i],gap=(front-p.position)*sign;
+      if(!p.count||p.item!==first.item||gap<=0||gap>BELT_PACKET_GAP+POSITION_EPSILON)break;
+      if(this.processing.hasBeltMachine(chain,p.position,front,sign)||
+        chain.some(b=>this.tunnels.has(b.id)&&reachesBeltPosition(b.settings.belt.index,p.position,front,sign))||
+        this.funnels.some(f=>f!==funnel&&f.belt.settings.belt.chain===first.chain&&this.funnelMode(f)==='pull'&&
+          reachesBeltPosition(f.belt.settings.belt.index,p.position,front,sign)))break;
+      batch.push(p);remaining-=p.count;front=p.position;
+    }
+    if(remaining>0)return 0;
+    const received=this.deposit(funnel.storage.id,first.item,wanted);
+    remaining=received;
+    for(const p of batch){
+      const n=Math.min(p.count,remaining);
+      p.count-=n;remaining-=n;
+    }
+    return received;
+  }
   advance(seconds){if(!Number.isFinite(seconds)||seconds<=0)return;this.accumulator+=Math.min(seconds,.5);while(this.accumulator>=.05-1e-10){this.tick(.05);this.accumulator=Math.max(0,this.accumulator-.05);}}
   tick(dt){
+    for(const p of this.packets)p.previous=p.position;
     this.processing.tick(dt,this);
     for(const [id,t]of this.cooldowns)this.cooldowns.set(id,Math.max(0,t-dt));
     tickTransfers(this);tickSaws(this,dt);
-    for(const p of this.packets)p.previous=p.position;
     for(const [chainId,chain]of this.chains){if(!chain.every(b=>canCarry(b,this.definitions[b.key])))continue;const speed=this.chainSpeed(chain),sign=Math.sign(speed);if(!sign){for(const p of this.packets.filter(p=>p.chain===chainId))p.status='stopped';continue;}
       const sorted=this.packets.filter(p=>p.chain===chainId).sort((a,b)=>sign*(b.position-a.position));let ahead=null;
-      for(const p of sorted){if(!p.count)continue;const old=p.position,limit=sign>0?chain.length-.55:-.45;let next=sign>0?Math.min(limit,old+speed*dt):Math.max(limit,old+speed*dt);if(ahead)next=sign>0?Math.max(old,Math.min(next,ahead.position-.45)):Math.min(old,Math.max(next,ahead.position+.45));const gate=this.processing.gate(p,old,next,chainId,sign,this);next=gate.position;p.status=gate.held?'processing':Math.abs(next-old)<1e-9?'queued':'moving';
+      for(const [packetIndex,p]of sorted.entries()){
+        if(!p.count)continue;
+        const old=p.position,limit=sign>0?chain.length-.55:-.45;
+        let next=sign>0?Math.min(limit,old+speed*dt):Math.max(limit,old+speed*dt);
+        if(ahead)next=old+sign*Math.max(0,Math.min((next-old)*sign,(ahead.position-old)*sign-BELT_PACKET_GAP));
+        const gate=this.processing.gate(p,old,next,chainId,sign,this);
+        next=gate.position;p.status=gate.held?'processing':Math.abs(next-old)<POSITION_EPSILON?'queued':'moving';
         const stopped=gate.held?null:tunnelGate(this,p,chain,old,next,sign);
         if(stopped!=null){next=stopped;p.status='filtered';}
-        for(const f of gate.held||stopped!=null?[]:this.funnels){const index=f.belt.settings.belt.index;if(f.belt.settings.belt.chain!==chainId||this.funnelMode(f)!=='pull'||(index-old)*sign<-.08||(index-next)*sign>.08||!filterAccepts(f.filter,p.item))continue;if(!f.storage){next=index;p.status='no-storage';break;}const wanted=f.filter.mode==='any'?p.count:f.filter.count;if(f.filter.mode==='exactly'&&(p.count<wanted||this.room(f.storage.id,p.item)<wanted)){next=index;p.status='waiting-count';break;}const n=this.deposit(f.storage.id,p.item,Math.min(p.count,wanted));p.count-=n;this.collected+=n;if(p.count){next=index;p.status=n?'waiting':'full';}if(!p.count)break;}
+        for(const f of gate.held||stopped!=null?[]:this.funnels){
+          const index=f.belt.settings.belt.index;
+          if(f.belt.settings.belt.chain!==chainId||this.funnelMode(f)!=='pull'||
+            !reachesBeltPosition(index,old,next,sign)||!filterAccepts(f.filter,p.item))continue;
+          next=index;
+          if(!f.storage){p.status='no-storage';break;}
+          const wanted=f.filter.mode==='any'?p.count:f.filter.count;
+          let received;
+          if(f.filter.mode==='exactly'){
+            received=this.receiveExact(f,sorted,packetIndex,chain,sign);
+            p.status=received?'waiting':'waiting-count';
+          }else{
+            received=this.deposit(f.storage.id,p.item,Math.min(p.count,wanted));
+            p.count-=received;p.status=received?'waiting':'full';
+          }
+          this.collected+=received;
+          break;
+        }
         if(p.count&&this.saws.size&&!gate.held&&stopped==null&&Math.abs(next-limit)<.001&&feedSaw(this,p,chain,sign))p.status='waiting';
-        p.position=next;if(ahead&&ahead.item===p.item&&Math.abs(ahead.position-next)<=.451&&ahead.count<64){const n=Math.min(p.count,64-ahead.count);ahead.count+=n;p.count-=n;this.revision++;}if(p.count)ahead=p;
+        p.position=next;
+        if(p.count)ahead=p;
       }
     }
     this.packets=this.packets.filter(p=>p.count>0);

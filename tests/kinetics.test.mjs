@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {solveKinetics,kineticInfo,KineticClock,modelMotion} from '../kinetics.js';
+import {solveKinetics,kineticInfo,KineticClock,modelMotion} from '../src/simulation/kinetics.js';
 const b=(id,key,x=0,y=0,z=0,axis='z',extra={})=>({id,key,x,y,z,axis,...extra});
 const motor=(id,x,y,z,rpm=32,facing='north')=>b(id,'motor',x,y,z,'z',{properties:{facing},kinetics:{rpm}});
 test('a motor powers only its output side and aligned shafts, leaving disconnected shafts stopped',()=>{const result=solveKinetics([motor(1,0,0,2),b(2,'shaft',0,0,1),b(3,'shaft',0,0,0),b(4,'shaft',1,0,0),b(5,'shaft',0,0,3)]);assert.equal(result.blocks.get(2).rpm,32);assert.equal(result.blocks.get(3).rpm,32);assert.equal(result.blocks.get(4).status,'idle');assert.equal(result.blocks.get(5).rpm,0);});

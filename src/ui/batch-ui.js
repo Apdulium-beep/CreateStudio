@@ -1,8 +1,8 @@
-import {batchOptions,goalOf,demandRows,roleOf,timingOptions,standby,isJoin,runningFlow} from './batch-data.js';
-import {recalculate,editChance} from './recalculate.js';
-import {defaults,estimate,prettyTime,stageTime} from './duration.js';
-import {achievable,searchRecipes} from './optimizer.js';
-import {quantity,readFlows} from './flows.js';
+import {batchOptions,goalOf,demandRows,roleOf,timingOptions,standby,isJoin,runningFlow} from '../planning/batch-data.js';
+import {recalculate,editChance} from '../planning/recalculate.js';
+import {defaults,estimate,prettyTime,stageTime} from '../planning/duration.js';
+import {achievable,searchRecipes} from '../planning/optimizer.js';
+import {quantity,readFlows} from '../planning/flows.js';
 
 const el=(tag,cls,label)=>{
   const e=document.createElement(tag);if(cls)e.className=cls;

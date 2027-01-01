@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {packs} from './fixtures/models.mjs';
 import * as THREE from 'three';
-import { Studio3D,blockMatrixFor,animatedPartMatrix } from '../scene3d.js';
-import { adjacentCell } from '../interaction.js';
-import {ModelOutline,visibleSurface} from '../model-outline.js';
+import { Studio3D,blockMatrixFor,animatedPartMatrix } from '../src/scene/scene3d.js';
+import { adjacentCell } from '../src/scene/interaction.js';
+import {ModelOutline,visibleSurface} from '../src/scene/model-outline.js';
 
 test('a press stroke also stops on depot and full block surfaces',()=>{for(const key of ['depot','stone']){const renderer=fixture(),press={id:1,key:'press',x:0,y:3,z:0};renderer.sync([press,{id:2,key,x:0,y:1,z:0}],new Set(),1);const ray=new THREE.Raycaster(new THREE.Vector3(0,2.1,0),new THREE.Vector3(0,-1,0)),support=ray.intersectObjects(renderer.instances,false).find(h=>h.object.userData.blockIds[h.instanceId]===2);assert.ok(support);renderer.animate(new Map(),{blocks:new Map()},new Map([[1,{stroke:1}]]));let bottom=Infinity;for(const batch of renderer.animationBatches.filter(b=>b.motions.some(m=>m.kind==='press'))){const matrix=new THREE.Matrix4();batch.mesh.getMatrixAt(0,matrix);bottom=Math.min(bottom,batch.mesh.geometry.boundingBox.clone().applyMatrix4(matrix).min.y);}assert.ok(Math.abs(bottom-support.point.y)<1e-5,key);}});
 test('model outlines follow the shaft mesh and its live instance transform, leaving empty cell corners clear',()=>{const renderer=fixture(),block={id:1,key:'shaft',axis:'z',x:0,y:0,z:0};renderer.sync([block],new Set(),1);const outline=new ModelOutline(renderer.world);outline.update(renderer.instances,1);assert.ok(outline.lines.length);renderer.world.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(outline.root);assert.ok(box.max.x-box.min.x<.3);const ray=new THREE.Raycaster(new THREE.Vector3(.4,.9,-3),new THREE.Vector3(0,0,1));assert.equal(ray.intersectObjects(renderer.instances,false).length,0);const line=outline.lines[0],matrix=new THREE.Matrix4().makeTranslation(3,4,5);line.mesh.setMatrixAt(line.index,matrix);outline.update(renderer.instances,1);assert.ok(line.line.matrix.equals(matrix));outline.clear();assert.equal(outline.root.children.length,0);});

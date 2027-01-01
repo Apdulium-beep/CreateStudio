@@ -1,7 +1,7 @@
 import {emptyFlow,newNode,newPort,connect,arrange,MAX_NODES} from './flows.js';
-import {DIRECTIONS} from './behavior.js';
-import {canCarry} from './transport.js';
-import {filterAccepts,readFilter,describeFilter} from './block-controls.js';
+import {DIRECTIONS} from '../simulation/behavior.js';
+import {canCarry} from '../simulation/transport.js';
+import {filterAccepts,readFilter,describeFilter} from '../simulation/block-controls.js';
 
 const location=b=>[b.x,b.y,b.z].join(', ');
 const name=(t,b)=>t.definitions[b.key]?.name||t.definitions[b.key]?.id||b.key;

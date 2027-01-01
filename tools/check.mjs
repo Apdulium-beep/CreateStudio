@@ -1,5 +1,18 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import {spawnSync} from 'node:child_process';
-const files=['.','desktop','resources','tools','tests'].flatMap(dir=>fs.readdirSync(dir).filter(f=>/\.(mjs|cjs|js)$/.test(f)).filter(f=>f!=='renderer.bundle.js').map(f=>dir+'/'+f));
-for(const file of files){const result=spawnSync(process.execPath,['--check',file],{encoding:'utf8'});if(result.status!==0){console.error(result.stderr);process.exit(result.status||1);}}
+
+const root=path.resolve(import.meta.dirname,'..');
+const directories=['.','src','desktop','resources','tools','tests'];
+const bundle=path.join(root,'renderer.bundle.js');
+const files=directories.flatMap(dir=>fs.readdirSync(path.join(root,dir),{
+  recursive:dir!=='.',withFileTypes:true
+})).filter(entry=>entry.isFile()&&/\.[cm]?js$/.test(entry.name))
+  .map(entry=>path.join(entry.parentPath,entry.name)).filter(file=>file!==bundle);
+
+for(const file of files){
+  const result=spawnSync(process.execPath,['--check',file],{stdio:'inherit'});
+  if(result.error)throw result.error;
+  if(result.status!==0)process.exit(result.status||1);
+}
 console.log(`Syntax OK: ${files.length} files`);

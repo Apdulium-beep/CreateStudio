@@ -1,4 +1,4 @@
-import {axisOf,AXIAL_BLOCKS} from './interaction.js';
+import {axisOf,AXIAL_BLOCKS} from '../scene/interaction.js';
 
 export const DIRECTIONS={north:[0,0,-1],east:[1,0,0],south:[0,0,1],west:[-1,0,0],up:[0,1,0],down:[0,-1,0]};
 const horizontal=['north','east','south','west'],opposite={north:'south',south:'north',east:'west',west:'east',up:'down',down:'up'};

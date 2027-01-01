@@ -1,8 +1,8 @@
-import {stressRules} from './stress.js';
-import {axisOf, AXES} from './interaction.js';
-import {applyBeltPlan, planBelt} from './belts.js';
-import {normalizeFilter,validItemId} from './block-controls.js';
-import {readFlows,templateFlow} from './flows.js';
+import {stressRules} from '../simulation/stress.js';
+import {axisOf, AXES} from '../scene/interaction.js';
+import {applyBeltPlan, planBelt} from '../simulation/belts.js';
+import {normalizeFilter,validItemId} from '../simulation/block-controls.js';
+import {readFlows,templateFlow} from '../planning/flows.js';
 
 export const MAX_BLOCKS=15000;
 export const MAX_FILE_BYTES=32*1024*1024;

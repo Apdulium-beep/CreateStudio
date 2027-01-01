@@ -1,5 +1,5 @@
-import {blockState} from './behavior.js';
-import {settingsNBT} from './block-controls.js';
+import {blockState} from '../simulation/behavior.js';
+import {settingsNBT} from '../simulation/block-controls.js';
 const encoder=new TextEncoder();
 class NBTWriter{
   constructor(){this.bytes=[];}

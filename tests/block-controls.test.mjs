@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {controlSlots,readFilter,setFilter,filterSpec,normalizeFilter,filterAccepts,settingsNBT,orientPlacement} from '../block-controls.js';
-import {ControlWidgets} from '../control-widgets.js';
+import {controlSlots,readFilter,setFilter,filterSpec,normalizeFilter,filterAccepts,settingsNBT,orientPlacement} from '../src/simulation/block-controls.js';
+import {ControlWidgets} from '../src/scene/control-widgets.js';
 const motor={key:'motor',id:'create:creative_motor',defaultState:{facing:'north'},properties:{facing:['north','east','south','west','up','down']}};
 test('motor controls sit on the side squares and top, excluding shaft faces and bottom',()=>{const slots=controlSlots({id:1,key:'motor'},motor);assert.deepEqual(slots.map(s=>s.side).sort(),['east','up','west']);assert.equal(slots.find(s=>s.side==='east').center[0],.28125);assert.equal(slots[0].center[2],.0625);assert.equal(controlSlots({id:2,key:'motor',properties:{facing:'up'}},motor).length,4);});
 test('control picking hits the square, rejects its surroundings and respects occluding blocks',()=>{const widgets=new ControlWidgets(new THREE.Scene());widgets.sync([{id:1,key:'motor',x:4,y:2,z:-1}],{motor},new Set(),1);const ray=new THREE.Ray(new THREE.Vector3(8,2.5,-.9375),new THREE.Vector3(-1,0,0));assert.equal(widgets.pick(ray)?.side,'east');assert.equal(widgets.pick(new THREE.Ray(new THREE.Vector3(8,2.9,-.9375),new THREE.Vector3(-1,0,0))),null);assert.equal(widgets.pick(ray,{id:99,distance:1}),null);assert.equal(widgets.pick(ray,{id:1,distance:3.68})?.side,'east');assert.equal(widgets.pick(ray,{id:1,distance:2}),null);});

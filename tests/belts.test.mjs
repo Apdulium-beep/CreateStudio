@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planBelt,applyBeltPlan,installPulley,removeBeltChain,migrateLegacyBelts} from '../belts.js';
-import {solveKinetics} from '../kinetics.js';
+import {planBelt,applyBeltPlan,installPulley,removeBeltChain,migrateLegacyBelts} from '../src/simulation/belts.js';
+import {solveKinetics} from '../src/simulation/kinetics.js';
 const defs={shaft:{key:'shaft',id:'create:shaft'},belt:{key:'belt',id:'create:belt'},stone:{key:'stone',id:'minecraft:stone'}},shaft=(id,x,y=1,z=0,axis='z')=>({id,key:'shaft',x,y,z,axis});
 test('a belt stretches between two shafts and converts endpoints instead of overlapping blocks',()=>{const a=shaft(1,-3),b=shaft(2,3),blocks=[a,b],before=JSON.stringify(blocks),plan=planBelt(a,b,blocks,defs),result=applyBeltPlan(plan,blocks,10,defs);assert.equal(plan.length,7);assert.equal(plan.facing,'east');assert.equal(plan.slope,'horizontal');assert.equal(result.blocks.length,7);assert.equal(new Set(result.blocks.map(b=>`${b.x},${b.y},${b.z}`)).size,7);assert.equal(result.blocks[0].properties.part,'start');assert.equal(result.blocks.at(-1).properties.part,'end');assert.equal(JSON.stringify(blocks),before);});
 test('intermediate shafts become pulleys and a shaft can be inserted into an existing middle segment',()=>{const a=shaft(1,0),b=shaft(2,4),middle=shaft(3,2),result=applyBeltPlan(planBelt(a,b,[a,b,middle],defs),[a,b,middle],10,defs);assert.equal(result.blocks.find(b=>b.x===2).properties.part,'pulley');const empty=result.blocks.find(b=>b.x===1),updated=installPulley(empty,defs);assert.equal(updated.properties.part,'pulley');assert.equal(updated.settings.belt.pulley,true);assert.equal(empty.properties.part,'middle');});

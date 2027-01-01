@@ -34,7 +34,7 @@
       }
     }
     lastFilter='';modFilter='all';$('#mod-filter').value='all';
-    $$('#library-content [data-mod]').forEach(button=>button.classList.toggle('active',button.dataset.mod==='all'));
+
   }
   function prepareProfile(version){
     if(library?.version===version)return;
@@ -56,16 +56,17 @@
     const select=$('#mod-filter');select.replaceChildren(new Option('Все моды','all'));
     for(const mod of summary.mods.filter(m=>m.count))select.add(new Option(mod.name+' ('+mod.count+')',mod.id));
     select.value=modFilter;
-    $('#library-summary').textContent='Блоков: '+catalog.length.toLocaleString('ru')+' · Модов: '+summary.mods.length;
+    $('#library-summary').textContent='Модов: '+summary.mods.length;
     const inferred=summary.production?.inferredTags?.length||0;
     $('#import-report').hidden=!summary.errors.length&&!inferred;
     $('#import-report').textContent=summary.errors.length?'Отчёт · '+summary.errors.length+' замечаний':'Общие теги · '+inferred;
     $('#resource-guide').hidden=summary.mods.some(m=>m.id==='create')&&summary.mods.some(m=>m.id==='minecraft');
     if(!$('#resource-guide').hidden)$('#resource-guide p').textContent='Для всех моделей нужны клиент Minecraft и Create выбранной версии.';
-    $('#status-message').textContent='Библиотека готова';
+
     refresh(mark);renderCatalog();
   }
   async function ensureProfile(version){
+    if(!startScreen.hidden)return;
     if(!window.studioDesktop?.openResources){$('#library-summary').textContent='Учебный набор · без JAR';return;}
     if(library?.version===version||pendingVersion===version||failedVersion===version)return;
     prepareProfile(version);
@@ -78,7 +79,7 @@
       job.cancel();if(request!==epoch)return;
       pendingVersion=null;failedVersion=version;
       $('#resource-guide').hidden=false;$('#resource-guide p').textContent='Доступны пробные линии пресса и пилы. '+errorText(error);
-      $('#library-summary').textContent='Учебный набор · '+version;$('#status-message').textContent='Учебные модели и рецепты · без JAR';
+      $('#library-summary').textContent='Учебный набор · '+version;
       renderCatalog();
     }finally{job.finish();if(resourceJob===job)resourceJob=null;}
   }
@@ -103,7 +104,7 @@
       unsubscribe?.();job?.finish();if(resourceJob===job)resourceJob=null;
       button.disabled=false;
       if(menu?.isConnected)for(const b of $$('#modal-body button'))b.disabled=false;
-      $('#library-summary').textContent=library?'Блоков: '+catalog.length.toLocaleString('ru')+' · Модов: '+library.mods.length:'Подключи JAR Minecraft и Create';
+      $('#library-summary').textContent=library?'Модов: '+library.mods.length:'Подключи JAR Minecraft и Create';
     }
   }
   function importMenu(version=profile.minecraft){
@@ -123,8 +124,7 @@
     const enabled=profile.enabledMods&&new Set(profile.enabledMods),words=normalize(query).split(/\s+/);
     const visible=catalog.filter(b=>!library||!enabled||enabled.has(b.mod));
     const items=visible.filter(b=>(modFilter==='all'||b.mod===modFilter)&&(categoryFilter==='all'||b.category===categoryFilter)&&words.every(part=>normalize(b.name+' '+b.id+' '+(b.modName||'')).includes(part)));
-    $('.categories [data-category="all"] span').textContent=visible.length;
-    if(panel==='library')$('#total-count').textContent=visible.length;
+
     if(query.trim())items.sort((a,b)=>Number(b.id.endsWith(':'+query)||normalize(b.name)===normalize(query))-Number(a.id.endsWith(':'+query)||normalize(a.name)===normalize(query)));
     const grid=$('#block-grid');renderer3d?.forgetIcons?.(grid);grid.replaceChildren();iconQueue.length=0;const fragment=document.createDocumentFragment();
     for(const def of items.slice(0,page)){
@@ -135,7 +135,7 @@
     }
     if(!items.length)fragment.append(element('div','no-results','Блоки не найдены. Проверь фильтр модов и название.'));
     if(items.length>page){const more=element('button','catalog-more',`Показать ещё · ${Math.min(page,items.length)} / ${items.length}`);more.onclick=()=>{page+=48;renderCatalog();};fragment.append(more);}
-    grid.append(fragment);$('#result-count').textContent=`${items.length.toLocaleString('ru')} ${plural(items.length)}`;$('#catalog-label').textContent=({all:'Все блоки',kinetics:'Кинетика',logistics:'Логистика',building:'Строительство'})[categoryFilter];$('#mod-filter').value=modFilter;
+    grid.append(fragment);if(panel==='library')$('#total-count').textContent=items.length.toLocaleString('ru');$('#mod-filter').value=modFilter;
   }
   function updateProperties(selected,def){
     const options=def.properties||{},state={...def.defaultState,...(selected?.properties||placementProperties)},target=$('#block-state-fields');target.replaceChildren();
@@ -207,7 +207,7 @@
     load();
   }
   window.StudioLibraryUI={ensureProfile,prepareProfile,renderCatalog,showProfile,updateProperties,rotateState,summary:version=>library?.version===version?library:null};
-  $('#resource-connect').onclick=importMenu;$('#import-jars').onclick=importMenu;$('#mod-filter').onchange=e=>{modFilter=e.target.value;$$('[data-mod]').forEach(b=>b.classList.toggle('active',b.dataset.mod===modFilter));renderCatalog();};
+  $('#resource-connect').onclick=importMenu;$('#import-jars').onclick=importMenu;$('#mod-filter').onchange=e=>{modFilter=e.target.value;renderCatalog();};
   $('#import-report').onclick=()=>{showModal('Отчёт импорта','<p class="modal-description">Сведения о подключённых ресурсах</p><pre class="resource-report" id="report-text"></pre>');const tags=library?.production?.inferredTags||[];
     const message=tags.length?'Без полного набора тегов загрузчика для этих групп выбраны базовые предметы Minecraft. Подключи JAR загрузчика с данными тегов, чтобы учесть другие варианты.\n\n'+tags.join('\n')+'\n\n':'';
     $('#report-text').textContent=message+(library?.errors.length?JSON.stringify(library.errors,null,2):'');};
@@ -216,6 +216,6 @@
     if(progress.phase==='recipes'){resourceJob?.step(.68,'Читаем рецепты аддонов…');return;}
     if(progress.phase==='catalog'){resourceJob?.step(.5,'Собираем каталог блоков…');return;}
     resourceJob?.step(.05+.41*progress.current/progress.total,'Архивы '+progress.current+' / '+progress.total+' · '+progress.file);
-    $('#library-summary').textContent=`Читаю архивы: ${progress.current} / ${progress.total}`;$('#status-message').textContent=progress.file;if($('#import-progress'))$('#import-progress').textContent='Читаю '+progress.current+' из '+progress.total+' · '+progress.file;});
+    $('#library-summary').textContent=`Читаю архивы: ${progress.current} / ${progress.total}`;if($('#import-progress'))$('#import-progress').textContent='Читаю '+progress.current+' из '+progress.total+' · '+progress.file;});
   renderCatalog();ensureProfile(profile.minecraft);
 })();

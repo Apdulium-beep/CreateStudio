@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gunzipSync} from 'node:zlib';
-import {structureData,exportSchematic,encodeStructure} from '../schematic.js';
-import {importSchematic} from '../schematic-import.js';
-import {newProject} from '../projects.js';
+import {structureData,exportSchematic,encodeStructure} from '../src/project/schematic.js';
+import {importSchematic} from '../src/project/schematic-import.js';
+import {newProject} from '../src/project/projects.js';
 import {LEGACY_IDS} from '../resources/library.mjs';
-import {reconcileBlocks} from '../behavior.js';
-import {modelFlow,kineticFlow} from '../model-flow.js';
-import {TransportPreview} from '../transport.js';
-import {solveKinetics} from '../kinetics.js';
-import {migrateLegacyBelts} from '../belts.js';
-import {issues} from '../flows.js';
+import {reconcileBlocks} from '../src/simulation/behavior.js';
+import {modelFlow,kineticFlow} from '../src/planning/model-flow.js';
+import {TransportPreview} from '../src/simulation/transport.js';
+import {solveKinetics} from '../src/simulation/kinetics.js';
+import {migrateLegacyBelts} from '../src/simulation/belts.js';
+import {issues} from '../src/planning/flows.js';
 // Independent reader for the NBT types used by structure templates.
 function readNBT(bytes){const b=Buffer.from(bytes);let at=0;const byte=()=>b[at++],int=()=>{const n=b.readInt32BE(at);at+=4;return n;},text=()=>{const n=b.readUInt16BE(at);at+=2;const s=b.toString('utf8',at,at+n);at+=n;return s;};const payload=t=>{if(t===1)return byte();if(t===3)return int();if(t===8)return text();if(t===9){const kind=byte(),n=int();return Array.from({length:n},()=>payload(kind));}if(t===10){const o={};for(let kind;(kind=byte())!==0;){const name=text();o[name]=payload(kind);}return o;}throw Error('Unexpected type '+t);};assert.equal(byte(),10);assert.equal(text(),'');const result=payload(10);assert.equal(at,b.length);return result;}
 test('gzip NBT preserves every block, mod ID, state and relative coordinate independently of model support',async()=>{const blocks=[{id:1,key:'createcasing:glass_shaft',x:-4,y:3,z:-2,axis:'x',properties:{axis:'x'}},{id:2,key:'unknown:runtime_only',x:2,y:4,z:5,properties:{facing:'south'}},{id:3,key:'minecraft:stone',x:0,y:0,z:0}];const result=await exportSchematic(blocks,{},'1.20.1'),data=readNBT(gunzipSync(result.bytes));assert.equal(data.DataVersion,3465);assert.deepEqual(data.size,[7,5,8]);assert.equal(data.blocks.length,3);assert.equal(data.palette.length,3);assert.deepEqual(data.blocks[0].pos,[0,3,0]);assert.equal(data.palette[1].Name,'unknown:runtime_only');assert.deepEqual(data.palette[1].Properties,{facing:'south'});assert.deepEqual(data.entities,[]);});

@@ -1,23 +1,26 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AXIAL_BLOCKS,axisOf,faceStep,panTarget,halfViewHeight,cameraBasis } from './interaction.js';
-import './behavior.js';
-import './schematic.js';
-import './schematic-import.js';
-import './projects.js';
+import '../simulation/behavior.js';
+import '../project/schematic.js';
+import '../project/schematic-import.js';
+import '../project/projects.js';
 import {BlockGizmo} from './gizmo.js';
-import {modelMotion} from './kinetics.js';
-import './belts.js';
-import './transport.js';
-import './planner.js';
-import './batch-ui.js';
-import './model-flow.js';
-import './value-board.js';
+import {modelMotion} from '../simulation/kinetics.js';
+import {initializeBundledRustCore} from '../simulation/rust-core.js';
+import '../simulation/belts.js';
+import '../simulation/transport.js';
+import '../planning/planner.js';
+import '../ui/batch-ui.js';
+import '../planning/model-flow.js';
+import '../simulation/value-board.js';
 import {TransportView} from './transport-view.js';
 import {ModelOutline,visibleSurface} from './model-outline.js';
 import {ControlWidgets} from './control-widgets.js';
 import {workshopModel} from './workshop-models.js';
-import './starter.js';
+import '../project/starter.js';
+
+initializeBundledRustCore();
 
 const FACE_NORMALS={east:[1,0,0],west:[-1,0,0],up:[0,1,0],down:[0,-1,0],north:[0,0,-1],south:[0,0,1]};
 const MODEL_IDS={press:'mechanical_press/block',gear:'cogwheel',largegear:'large_cogwheel',shaft:'shaft',casing:'andesite_casing',depot:'depot/block',funnel:'andesite_funnel_horizontal_pull_unpowered',motor:'creative_motor/block',glass:'framed_glass'};
@@ -264,6 +267,7 @@ export class Studio3D {
     this.widgets?.sync(state.blocks,this.controlDefinitions||{},state.hiddenLayers,state.sceneRevision??this.signature);
     if(this.beltGuide){this.beltGuide.visible=!!state.beltPreview?.cells?.length;if(this.beltGuide.visible){const signature=JSON.stringify(state.beltPreview.cells.map(p=>[p.x,p.y,p.z]));if(signature!==this.beltGuideSignature){this.beltGuide.geometry.dispose();this.beltGuide.geometry=new THREE.BufferGeometry().setFromPoints(state.beltPreview.cells.map(p=>new THREE.Vector3(p.x,p.y+.5,p.z)));this.beltGuideSignature=signature;}}}
     this.transportView?.sync(state.transportPackets||[],state.hiddenLayers,this.external?.summary.id||this.version);
+    this.transportView?.layoutBeltLabels(this.camera,this.width,this.height);
     this.renderer.render(this.world,this.camera);
   }
   ray(x,y){this.pointer.set(x/this.width*2-1,-y/this.height*2+1);this.raycaster.setFromCamera(this.pointer,this.camera);return this.raycaster;}

@@ -9,7 +9,25 @@ protocol.registerSchemesAsPrivileged([{scheme:'studio',privileges:{standard:true
 app.setName('Create Studio');
 app.setAppUserModelId('dev.createstudio.desktop');
 const root=path.resolve(__dirname,'..');
-const allowed=new Set(['index.html','app.js','library-ui.js','controls-ui.js','transport-ui.js','processing-ui.js','block-ui.js','flow-ui.js','recipe-ui.js','review-ui.js','loading.js','renderer.bundle.js','style.css','steampunk.css','workshop.css','engineering.css','assets/app-icon.png']);
+const allowed=new Set([
+  'index.html',
+  'src/ui/app.js',
+  'src/ui/library-ui.js',
+  'src/ui/controls-ui.js',
+  'src/ui/transport-ui.js',
+  'src/ui/processing-ui.js',
+  'src/ui/block-ui.js',
+  'src/ui/flow-ui.js',
+  'src/ui/recipe-ui.js',
+  'src/ui/review-ui.js',
+  'src/ui/loading.js',
+  'renderer.bundle.js',
+  'src/styles/style.css',
+  'src/styles/steampunk.css',
+  'src/styles/workshop.css',
+  'src/styles/engineering.css',
+  'assets/app-icon.png'
+]);
 let window,resources;
 if(!app.requestSingleInstanceLock()){app.quit();}
 else{
@@ -74,7 +92,7 @@ else{
     session.defaultSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
     session.defaultSession.setPermissionCheckHandler(()=>false);
     Menu.setApplicationMenu(null);
-    window=new BrowserWindow({width:1550,height:1000,minWidth:1060,minHeight:720,show:false,backgroundColor:'#252426',title:'Create Studio',icon:path.join(root,'assets/app-icon.png'),titleBarStyle:'hidden',titleBarOverlay:{color:'#252426',symbolColor:'#d8bb91',height:35},webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
+    window=new BrowserWindow({width:1550,height:1000,minWidth:1060,minHeight:720,show:false,backgroundColor:'#252426',title:'Create Studio',icon:path.join(root,'assets/app-icon.png'),titleBarStyle:'hidden',titleBarOverlay:{color:'#252426',symbolColor:'#d8bb91',height:35},webPreferences:{preload:path.join(__dirname,'preload.cjs'),additionalArguments:[`--create-studio-version=${app.getVersion()}`],contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
     window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     window.webContents.on('will-navigate',(event,url)=>{if(url.split('#')[0]!=='studio://app/index.html')event.preventDefault();});
     window.once('ready-to-show',()=>window.show());

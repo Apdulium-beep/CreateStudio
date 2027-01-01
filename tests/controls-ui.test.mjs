@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import * as starter from '../starter.js';
-import * as controls from '../block-controls.js';
-import * as boardAPI from '../value-board.js';
+import * as starter from '../src/project/starter.js';
+import * as controls from '../src/simulation/block-controls.js';
+import * as boardAPI from '../src/simulation/value-board.js';
 
 // Run the actual editor callbacks, with only DOM/rendering replaced by small stand-ins.
 function fixture(filter,library){
@@ -13,7 +13,7 @@ function fixture(filter,library){
   class Board{constructor(host,options){boards.push(options);this.tracks=[{track:new Element()},{track:new Element()}];}set(){}}
   const block={id:1,key:'funnel',settings:filter?{filter}:{}},definition={key:'funnel',id:'create:brass_belt_funnel'};
   const context={window:{StudioStarter:starter,StudioLibraryUI:{summary:()=>library},StudioBlockControls:controls,StudioValueBoard:{...boardAPI,ValueBoard:Board}},document:{body:new Element(),createElement:()=>new Element(),addEventListener:(type,callback)=>callbacks.set(type,callback)},innerWidth:1552,innerHeight:1000,AbortController,performance:{now:()=>1000},blocks:[block],byKey:{funnel:definition},catalog:[definition],profile:{minecraft:'1.20.1'},history:[],snapshot(){snapshots++;context.history.push('snapshot');},refresh(){saved.push(JSON.parse(JSON.stringify(block)));},invalidate(){},setTool(){},selectBlock(){},setSimulationRunning(){},requestAnimationFrame:()=>{},$(){throw Error('Unexpected modal access');},scene:{getBoundingClientRect:()=>({left:0,top:0})},renderer3d:{},showControlHint(){}};
-  vm.runInNewContext(fs.readFileSync(new URL('../controls-ui.js',import.meta.url),'utf8'),context);
+  vm.runInNewContext(fs.readFileSync(new URL('../src/ui/controls-ui.js',import.meta.url),'utf8'),context);
   return{items:context.window.StudioItems,api:context.window.StudioControlUI,block,definition,boards,saved,snapshots:()=>snapshots};
 }
 test('dragging a funnel count persists with an empty item slot and restores on reopening',()=>{const f=fixture();f.api.open({id:1,kind:'filter'},{x:500,y:400});const board=f.boards.at(-1);board.onChange({row:1,value:16});board.onCommit();assert.deepEqual(JSON.parse(JSON.stringify(f.block.settings.filter)),{item:null,count:16,mode:'exactly'});assert.equal(f.snapshots(),1);assert.deepEqual(f.saved.at(-1).settings.filter,{item:null,count:16,mode:'exactly'});f.api.open({id:1,kind:'filter'},{x:500,y:400});assert.deepEqual(JSON.parse(JSON.stringify(f.boards.at(-1).setting)),{row:1,value:16});});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reconcileBlocks,rotatedBlock} from '../behavior.js';
+import {reconcileBlocks,rotatedBlock} from '../src/simulation/behavior.js';
 const bool=['false','true'],directions={north:bool,east:bool,south:bool,west:bool};
 const def=(id,kind,properties,defaultState={})=>({id,properties,defaultState,behavior:{kind,solidFaces:[],woodenFence:!id.includes('nether_brick')}});
 const definitions={fence:def('minecraft:oak_fence','fence',directions),nether:def('minecraft:nether_brick_fence','fence',directions),gate:def('minecraft:oak_fence_gate','gate',{facing:['north','east','south','west']},{facing:'north'}),pane:def('minecraft:glass_pane','pane',directions),stone:{id:'minecraft:stone',behavior:{solidFaces:['east','west','north','south','up','down']}},wall:def('minecraft:cobblestone_wall','wall',{north:['none','low','tall'],east:['none','low','tall'],south:['none','low','tall'],west:['none','low','tall'],up:bool}),stairs:def('minecraft:oak_stairs','stairs',{facing:['north','east','south','west'],half:['bottom','top'],shape:['straight','inner_left','inner_right','outer_left','outer_right']},{facing:'north',half:'bottom',shape:'straight'}),pipe:def('create:fluid_pipe','pipe',{...directions,up:bool,down:bool})};

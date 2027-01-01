@@ -1,12 +1,12 @@
-import {starterCatalog,sampleProcessing,sampleItems,drawSampleItem} from '../starter.js';
+import {starterCatalog,sampleProcessing,sampleItems,drawSampleItem} from '../src/project/starter.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TransportPreview} from '../transport.js';
-import {newProject} from '../projects.js';
-import {solveKinetics} from '../kinetics.js';
-import {reconcileBlocks} from '../behavior.js';
+import {TransportPreview} from '../src/simulation/transport.js';
+import {newProject} from '../src/project/projects.js';
+import {solveKinetics} from '../src/simulation/kinetics.js';
+import {reconcileBlocks} from '../src/simulation/behavior.js';
 import {LEGACY_IDS} from '../resources/library.mjs';
-import {setFilter} from '../block-controls.js';
+import {setFilter} from '../src/simulation/block-controls.js';
 
 const iron='minecraft:iron_ingot',gold='minecraft:gold_ingot',sheet='create:iron_sheet',oak='minecraft:oak_log';
 const block=(id,key,x,y=1,z=0,properties={})=>({id,key,x,y,z,properties});

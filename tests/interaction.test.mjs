@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pointerMode,handleClickStep,defaultCamera,fitCamera,zoomAt,cameraBasis,halfViewHeight,readCamera} from '../interaction.js';
+import {pointerMode,handleClickStep,defaultCamera,fitCamera,zoomAt,cameraBasis,halfViewHeight,readCamera} from '../src/scene/interaction.js';
 
 test('right mouse orbits, middle mouse pans, left mouse selects or manipulates',()=>{assert.equal(pointerMode(2),'orbit');assert.equal(pointerMode(2,true),'orbit');assert.equal(pointerMode(1),'pan');assert.equal(pointerMode(0),'click');assert.equal(pointerMode(0,true),'transform');assert.equal(pointerMode(3),null);});
 test('clicking negative arrows moves negatively without needing a modifier',()=>{for(const axis of ['x','y','z'])for(const sign of [-1,1]){assert.equal(handleClickStep({mode:'move',axis,sign}),sign);assert.equal(handleClickStep({mode:'move',axis,sign},true),-sign);}assert.equal(handleClickStep({mode:'rotate',axis:'x'}),1);assert.equal(handleClickStep({mode:'rotate',axis:'x'},true),-1);});
-import {axisOf,adjacentCell,placementAxis,nextAxis,faceStep} from '../interaction.js';
+import {axisOf,adjacentCell,placementAxis,nextAxis,faceStep} from '../src/scene/interaction.js';
 
 test('placing on side faces preserves height without needing a supporting block',()=>{
   const target={key:'stone',x:-2,y:12,z:4};assert.deepEqual(adjacentCell(target,{x:1,y:0,z:0}),{x:-1,y:12,z:4});assert.deepEqual(adjacentCell(target,{x:0,y:0,z:-1}),{x:-2,y:12,z:3});assert.deepEqual(adjacentCell(target,{x:0,y:-1,z:0}),{x:-2,y:11,z:4});

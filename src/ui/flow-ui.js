@@ -53,7 +53,7 @@
   function stopWalk(){
     clearWave();player=null;walk.classList.remove('in-progress');
     play.textContent='▶ Проследить путь';play.title='Показать движение по схеме';underway.textContent='';
-    if(!wire)$('#wire-hint').textContent='От выхода к входу · ЛКМ на фоне — перенос · F — вписать';
+    if(!wire)$('#wire-hint').textContent='';
   }
   function animateWalk(now){
     if(!player)return;
@@ -139,8 +139,8 @@
   $('#flow-stats').onclick=stageIndex;
   function sync(){
     $('#sheet-count').textContent=flows.length;
-    $('#model-tab').classList.toggle('active',!active());
-    $('#flow-tab').classList.toggle('active',active());
+    markActive($('#model-tab'),!active());
+    markActive($('#flow-tab'),active());
     showControls();if(!active())return;
     modelTitle.textContent=current().name;modelTitle.title='Переименовать блок-схему';
     tip.textContent=current().plan?'Расчёт по рецептам · значения с ≈ показаны в среднем':current().kinetic?'Механическая сеть · обороты в минуту':
@@ -211,16 +211,15 @@
     if(current().origin==='model')row('Снять новый снимок 3D-модели',traceModel);
     row('Экспорт в SVG',exportSheet);row('Удалить лист',removeSheet);
   }
-  function editMenu(){
-    const d=current();
-    showModal('Правка листа','<div id="sheet-edit"></div>','БЛОК-СХЕМА');
-    const row=(text,fn,disabled=false)=>{
-      const b=button(text,()=>{closeModal();fn();},'project-item');b.disabled=disabled;$('#sheet-edit').append(b);
-    };
-    row('Отменить · Ctrl + Z',()=>undo(),!list().undo.length);
-    row('Повторить · Ctrl + Y',()=>undo(true),!list().redo.length);
-    row('Добавить этап',()=>stageDialog());row('Удалить выбранное',removeSelection,!node()&&!edge());
-    row('Разложить этапы',layout,!d.nodes.length);row('Действия с листом',sheetMenu);
+  function editCommands(){
+    return [
+      ['Отменить',()=>undo(),'Ctrl+Z',!list().undo.length],
+      ['Повторить',()=>undo(true),'Ctrl+Y',!list().redo.length],null,
+      ['Добавить этап…',()=>stageDialog()],
+      ['Удалить выбранное',removeSelection,'Del',!node()&&!edge()],
+      ['Разложить этапы',layout,'',!current().nodes.length],
+      ['Действия с листом…',sheetMenu]
+    ];
   }
   const collapsed=new Set();
   let exported=null;
@@ -588,7 +587,7 @@
     for(const n of d.nodes){
       const el=card(n,d,warnings.get(n.id));cardMap.set(n.id,el);cards.append(el);
     }
-    $('#flow-stats').textContent='Этапов '+d.nodes.length+' · Связей '+d.edges.length;
+    $('#flow-stats').title='Найти этап на схеме · Этапов '+d.nodes.length+' · Связей '+d.edges.length;
     $('#flow-checks').hidden=!diagnostics.length;$('#flow-checks').textContent='!  Проверить · '+diagnostics.length;
     $('#empty-sheet').hidden=!!d.nodes.length;updateActions();update(performance.now(),true);
     if(rebuild)inspect();
@@ -603,7 +602,7 @@
     }
     gesture=null;wire=null;surface.classList.remove('dragging','linking');
     for(const p of surface.querySelectorAll('.flow-plug.hot,.flow-plug.start'))p.classList.remove('hot','start');
-    $('#flow-wire').removeAttribute('d');$('#wire-hint').textContent='От выхода к входу · ЛКМ на фоне — перенос · F — вписать';
+    $('#flow-wire').removeAttribute('d');$('#wire-hint').textContent='';
   }
   function linkTo(target){
     const src=wire,other=target.dataset;
@@ -838,7 +837,7 @@
     listIssues(diagnostics.filter(i=>i.node===n.id&&!n.warning));
   }
   document.addEventListener('keydown',e=>{
-    if(!active()||$('#modal').open||window.StudioLoading?.busy()||window.StudioControlUI?.isOpen())return;
+    if(!startScreen.hidden||!active()||$('#modal').open||window.StudioLoading?.busy()||window.StudioControlUI?.isOpen())return;
     const key=e.code?.startsWith('Key')?e.code.slice(3).toLowerCase():e.key.toLowerCase();
     if((e.ctrlKey||e.metaKey)&&key==='s'){
       e.preventDefault();e.target.blur();e.shiftKey?downloadProject():saveCurrent();return;
@@ -866,6 +865,6 @@
   $('#fit-flow').onclick=fit;$('#diagram-export').onclick=exportSheet;
   $('#flow-checks').onclick=()=>{select();inspector.querySelector('.issue-row')?.scrollIntoView({block:'nearest'});};
   modelTitle.onclick=()=>{if(active())askName(false,true);};
-  window.StudioFlowUI={active,network:()=>kineticNetwork,reset,model,open,append,renderTree,refreshExports,sync,update,editMenu,fit};
+  window.StudioFlowUI={active,network:()=>kineticNetwork,reset,model,open,append,renderTree,refreshExports,sync,update,editCommands,stopWalk,fit};
   sync();
 })();

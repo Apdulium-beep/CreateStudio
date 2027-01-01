@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import os from 'node:os';
-import {newProject,readProject,Workspace,materialsCSV} from '../projects.js';
+import {newProject,readProject,Workspace,materialsCSV} from '../src/project/projects.js';
 import {LEGACY_IDS} from '../resources/library.mjs';
-import {emptyFlow,newNode,diagramSVG} from '../flows.js';
+import {emptyFlow,newNode,diagramSVG} from '../src/planning/flows.js';
 import {FolderStore,readFolder,validDiagram,safeName} from '../desktop/project-folders.cjs';
 
 const defaults=Object.fromEntries(Object.keys(LEGACY_IDS).map(key=>[key,{key}]));

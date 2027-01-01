@@ -3,6 +3,7 @@
 import {newProject,readProject,MAX_BLOCKS,MAX_FILE_BYTES} from './projects.js';
 import {validItemId,setFilter,filterSpec,motorRpm} from '../simulation/block-controls.js';
 import {DIRECTIONS,cellKey} from '../simulation/behavior.js';
+import {decodeRustNbt} from './schematic-nbt.js';
 
 const tooBig=()=>Error('Распакованная схематика превышает 32 МБ.');
 const corrupt=()=>Error('Повреждён файл NBT или используется другой формат схематики.');
@@ -27,7 +28,7 @@ async function unpack(input){
   for(const part of parts){result.set(part,at);at+=part.length;}
   return result;
 }
-function decode(bytes){
+function decodeJs(bytes){
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   let at=0,remaining=1400000;
   function take(n){
@@ -154,7 +155,9 @@ const builtinVersions=new Map([[3465,'1.20.1'],[3955,'1.21.1']]);
 const triple=row=>Array.isArray(row)&&row.length===3&&row.every(Number.isSafeInteger);
 const empty=new Set(['minecraft:air','minecraft:cave_air','minecraft:void_air','minecraft:structure_void']);
 export async function importSchematic(bytes,{name='Схематика',defaults={},profile={}}={}){
-  const root=decode(await unpack(bytes)),palette=root.palette||root.palettes?.[0];
+  const unpacked=await unpack(bytes),decoded=decodeRustNbt(unpacked);
+  if(decoded===null)throw corrupt();
+  const root=decoded??decodeJs(unpacked),palette=root.palette||root.palettes?.[0];
   if(!Array.isArray(palette)||!palette.length||!Array.isArray(root.blocks)||!triple(root.size)||root.size.some(n=>n<1))
     throw Error('Выбери Java-схематику .nbt с палитрой и списком блоков.');
   const warnings=new Set(),version=builtinVersions.get(root.DataVersion);

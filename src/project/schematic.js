@@ -1,5 +1,6 @@
 import {blockState} from '../simulation/behavior.js';
 import {settingsNBT} from '../simulation/block-controls.js';
+import {encodeRustNbt} from './schematic-nbt.js';
 const encoder=new TextEncoder();
 class NBTWriter{
   constructor(){this.bytes=[];}
@@ -38,6 +39,9 @@ export function structureData(blocks,definitions,version){
   return{DataVersion:version==='1.21.1'?3955:3465,size:max.map((v,i)=>v-min[i]+1),palette,blocks:entries,entities:[]};
 }
 export function encodeStructure(data){
+  return encodeRustNbt(data)??encodeStructureJs(data);
+}
+function encodeStructureJs(data){
   const w=new NBTWriter();w.header(10,'');w.integer('DataVersion',data.DataVersion);w.ints('size',data.size);
   w.compounds('palette',data.palette,row=>{w.string('Name',row.Name);if(Object.keys(row.Properties).length){w.header(10,'Properties');for(const[k,v]of Object.entries(row.Properties))w.string(k,v);w.byte(0);}});
   w.compounds('blocks',data.blocks,row=>{w.ints('pos',row.pos);w.integer('state',row.state);if(row.nbt)w.compound('nbt',row.nbt);});w.compounds('entities',[],()=>{});w.byte(0);return Uint8Array.from(w.bytes);

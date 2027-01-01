@@ -1,4 +1,5 @@
 mod kinetics;
+mod geometry;
 mod nbt;
 #[cfg(target_arch = "wasm32")]
 mod planning;

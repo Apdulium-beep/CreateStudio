@@ -1,7 +1,9 @@
 import {axisOf,AXIAL_BLOCKS} from '../scene/interaction.js';
+import {geometryCoordinate,geometryKernel,MIN_GEOMETRY_BLOCKS,MAX_GEOMETRY_BLOCKS,runGeometry} from './editor-geometry.js';
 
 export const DIRECTIONS={north:[0,0,-1],east:[1,0,0],south:[0,0,1],west:[-1,0,0],up:[0,1,0],down:[0,-1,0]};
 const horizontal=['north','east','south','west'],opposite={north:'south',south:'north',east:'west',west:'east',up:'down',down:'up'};
+const NON_SOLID=/leaves|barrier|shulker_box|trapdoor|door|torch|rail|flower|sapling|carpet|button|pressure_plate/;
 export const cellKey=b=>`${b.x},${b.y},${b.z}`;
 export function kindOf(def){
   if(def?.behavior?.kind)return def.behavior.kind;const id=def?.id||'';
@@ -20,17 +22,24 @@ export function blockState(block,def={}){
 function solidFace(block,def,direction){
   if(!block)return false;const kind=kindOf(def),state=blockState(block,def),id=def?.id||block.key;
   if(kind)return false;if(/_slab$/.test(id))return state.type==='double';
-  if(/leaves|barrier|shulker_box|trapdoor|door|torch|rail|flower|sapling|carpet|button|pressure_plate/.test(id))return false;
+  if(NON_SOLID.test(id))return false;
   return !!def?.behavior?.solidFaces?.includes(direction);
 }
 function wooden(def){return def?.behavior?.woodenFence??!/(nether_brick|iron|steel|brass|copper)/.test(def?.id||'');}
 export function automaticKeys(def){const kind=kindOf(def),options=def?.properties||{};if(/^minecraft:(trapped_)?chest$/.test(def?.id)&&options.type)return ['type'];return kind==='stairs'?['shape'].filter(k=>options[k]):['fence','wall','pane','pipe'].includes(kind)?[...horizontal,...(kind==='wall'?['up']:kind==='pipe'?['up','down']:[])].filter(k=>options[k]):[];}
 export function computedState(block,definitions,grid){
+  return connectionState(block,definitions,grid);
+}
+const stairShapes=['straight','outer_left','outer_right','inner_left','inner_right'];
+const directionNames=Object.keys(DIRECTIONS);
+const neighborKinds={fence:1,wall:2,pane:3,pipe:4,stairs:5,gate:6};
+function connectionState(block,definitions,grid,geometry){
   const def=definitions[block.key]||{},state=blockState(block,def),kind=kindOf(def);
   if(block.autoConnect===false)return state;
   const manual=new Set(block.manualProperties||[]),at=direction=>{const d=DIRECTIONS[direction];return grid.get(`${block.x+d[0]},${block.y+d[1]},${block.z+d[2]}`);};
   const set=(key,value)=>{if(!manual.has(key)&&def.properties?.[key]?.includes(value))state[key]=value;};
   const connects=direction=>{
+    if(geometry)return !!(geometry.mask&(1<<directionNames.indexOf(direction)));
     const neighbor=at(direction);if(!neighbor)return false;const other=definitions[neighbor.key]||{},otherKind=kindOf(other),otherState=blockState(neighbor,other);
     if(kind==='fence')return otherKind==='fence'?wooden(def)===wooden(other):otherKind==='gate'?horizontal.indexOf(otherState.facing||'north')%2!==horizontal.indexOf(direction)%2:solidFace(neighbor,other,opposite[direction]);
     if(kind==='wall')return otherKind==='wall'||(otherKind==='gate'&&horizontal.indexOf(otherState.facing||'north')%2!==horizontal.indexOf(direction)%2)||solidFace(neighbor,other,opposite[direction]);
@@ -42,13 +51,15 @@ export function computedState(block,definitions,grid){
     for(const direction of kind==='pipe'?Object.keys(DIRECTIONS):horizontal){const connected=connects(direction);set(direction,kind==='wall'?(connected?'low':'none'):String(connected));}
     if(kind==='pipe'){const connections=Object.keys(DIRECTIONS).filter(d=>connects(d));if(connections.length===0){set('north','true');set('south','true');}else if(connections.length===1)set(opposite[connections[0]],'true');}
     if(kind==='wall'){
-      const above=at('up'),aboveDef=definitions[above?.key]||{},aboveState=above?blockState(above,aboveDef):{};
-      if(solidFace(above,aboveDef,'down'))for(const d of horizontal)if(state[d]==='low')set(d,'tall');
+      const above=geometry?geometry.above:at('up'),aboveDef=definitions[above?.key]||{},aboveState=above?blockState(above,aboveDef):{};
+      const covered=geometry?!!(geometry.mask&64):solidFace(above,aboveDef,'down');
+      if(covered)for(const d of horizontal)if(state[d]==='low')set(d,'tall');
       const ns=state.north!=='none'&&state.south!=='none'&&state.east==='none'&&state.west==='none',ew=state.east!=='none'&&state.west!=='none'&&state.north==='none'&&state.south==='none';
-      set('up',String(!(ns||ew)||solidFace(above,aboveDef,'down')||kindOf(aboveDef)==='wall'&&aboveState.up!=='false'));
+      set('up',String(!(ns||ew)||covered||kindOf(aboveDef)==='wall'&&aboveState.up!=='false'));
     }
   }
   if(kind==='stairs'){
+    if(geometry){set('shape',stairShapes[geometry.shape]);return state;}
     const facing=state.facing||'north',half=state.half||'bottom',idx=horizontal.indexOf(facing),left=horizontal[(idx+3)%4];
     const stairs=b=>b&&kindOf(definitions[b.key])==='stairs'&&blockState(b,definitions[b.key]).half===half;
     const different=d=>{const b=at(d),s=b?blockState(b,definitions[b.key]):{};return !stairs(b)||s.facing!==facing;};
@@ -79,7 +90,76 @@ function reconcileChests(blocks,definitions){
     paired.add(b.id);paired.add(other.id);
   }
 }
-export function reconcileBlocks(blocks,definitions){reconcileChests(blocks,definitions);reconcileFunnelForms(blocks,definitions);const grid=new Map(blocks.map(b=>[cellKey(b),b]));for(const b of [...blocks].sort((a,b)=>b.y-a.y)){const keys=automaticKeys(definitions[b.key]);if(!keys.length)continue;const state=computedState(b,definitions,grid);b.properties={...b.properties};for(const key of keys)if(state[key]!=null)b.properties[key]=state[key];}return blocks;}
+function applyConnectionState(block,state,keys){
+  block.properties={...block.properties};
+  for(const key of keys)if(state[key]!=null)block.properties[key]=state[key];
+}
+
+function reconcileConnectionsJs(blocks,definitions){
+  const grid=new Map(blocks.map(b=>[cellKey(b),b]));
+  for(const b of [...blocks].sort((a,b)=>b.y-a.y)){
+    const keys=automaticKeys(definitions[b.key]);
+    if(keys.length)applyConnectionState(b,computedState(b,definitions,grid),keys);
+  }
+  return blocks;
+}
+
+function rustConnectionInput(blocks,definitions){
+  const input=new Int32Array(blocks.length*8),catalog=new Map(),affected=[];
+  for(const [index,b] of blocks.entries()){
+    const {x,y,z}=b;
+    if(!geometryCoordinate(x)||!geometryCoordinate(y)||!geometryCoordinate(z))return null;
+    const def=definitions[b.key]||{};
+    let entry=catalog.get(b.key);
+    if(!entry){
+      const kind=kindOf(def),id=def.id||b.key,code=neighborKinds[kind]||0;
+      const wood=code===1?wooden(def):false;
+      if(typeof wood!=='boolean')return null;
+      const material=def.id==='create:fluid_tank'?2:def.id==='create:mechanical_pump'?4:0;
+      const slab=!kind&&/_slab$/.test(id);
+      let solid=0;
+      if(!kind&&!slab&&!NON_SOLID.test(id)){
+        solid=directionNames.reduce((mask,d,i)=>def.behavior?.solidFaces?.includes(d)?mask|(1<<i):mask,0);
+      }
+      entry={code,trait:Number(wood)|material,slab,solid,keys:automaticKeys(def)};
+      catalog.set(b.key,entry);
+    }
+    if(entry.keys.length)affected.push({index,block:b,keys:entry.keys,kind:entry.code});
+    const {code,trait,slab}=entry;
+    const state=code===5||code===6||trait&4||slab?blockState(b,def):null;
+    const solid=slab?(state.type==='double'?63:0):entry.solid;
+    const facing=state?directionNames.indexOf(code===6&&!(trait&4)?state.facing||'north':state.facing):-1;
+    const half=state?.half==='top'?2:state?.half==='bottom'?1:0;
+    if(code===5&&(facing<0||facing>3||!half&&state.half!=null))return null;
+    if(code===6&&trait&4&&!state.facing)return null;
+    input.set([x,y,z,code,solid,trait,facing,half],index*8);
+  }
+  return{input,affected};
+}
+
+function reconcileConnectionsRust(blocks,definitions){
+  if(blocks.length<MIN_GEOMETRY_BLOCKS||blocks.length>MAX_GEOMETRY_BLOCKS||!geometryKernel('editor_connections'))return null;
+  const prepared=rustConnectionInput(blocks,definitions);
+  if(!prepared)return null;
+  if(!prepared.affected.length)return blocks;
+  const results=runGeometry('editor_connections',prepared.input,blocks.length*2,blocks.length);
+  if(!results)return null;
+  for(const {index,block,keys,kind} of prepared.affected.sort((a,b)=>b.block.y-a.block.y)){
+    const mask=results[index*2],detail=results[index*2+1];
+    const state=connectionState(block,definitions,null,{mask,shape:detail,above:kind===2?blocks[detail]:undefined});
+    applyConnectionState(block,state,keys);
+  }
+  return blocks;
+}
+
+export function reconcileBlocksJs(blocks,definitions){
+  reconcileChests(blocks,definitions);reconcileFunnelForms(blocks,definitions);
+  return reconcileConnectionsJs(blocks,definitions);
+}
+export function reconcileBlocks(blocks,definitions){
+  reconcileChests(blocks,definitions);reconcileFunnelForms(blocks,definitions);
+  return reconcileConnectionsRust(blocks,definitions)??reconcileConnectionsJs(blocks,definitions);
+}
 
 function rotateDirection(direction,axis){const v=DIRECTIONS[direction];if(!v)return direction;const [x,y,z]=v,next=axis==='x'?[x,-z,y]:axis==='y'?[z,y,-x]:[-y,x,z];return Object.keys(DIRECTIONS).find(d=>DIRECTIONS[d].every((n,i)=>n===next[i]));}
 export function rotatedBlock(block,def,axis,steps=1){

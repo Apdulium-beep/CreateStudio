@@ -1,4 +1,5 @@
 import {blockState} from './behavior.js';
+import {hasSimulationKernel,integerGridPosition,runSimulationBatch} from './simulation-batch.js';
 
 export function inventorySlots(id){
   if(['minecraft:chest','minecraft:trapped_chest','minecraft:barrel'].includes(id)||/^minecraft:(?:[a-z_]+_)?shulker_box$/.test(id))return 27;
@@ -15,6 +16,32 @@ const sum=values=>Array.from(values).reduce((a,b)=>a+b,0);
 function space(inventory,slots,item){
   const used=sum([...inventory.values()].map(n=>Math.ceil(n/64))),rest=(inventory.get(item)||0)%64;
   return Math.max(0,(slots-used)*64+(rest?64-rest:0));
+}
+
+function rustGroups(candidates,states,idOf,grid){
+  if(!candidates.length||!hasSimulationKernel('storage_groups')||
+    !candidates.every(integerGridPosition))return null;
+  const facingCodes=new Map([['north',0],['south',1]]);
+  const input=new Float64Array(candidates.length*9);
+  for(const [index,b]of candidates.entries()){
+    const state=states.get(b.id),id=idOf(b),facing=state.facing||'north',axis=state.axis||'x';
+    if(!facingCodes.has(facing))facingCodes.set(facing,facingCodes.size);
+    input.set([b.x,b.y,b.z,Number(grid.get(location(b))===b),
+      id==='minecraft:chest'?0:id==='minecraft:trapped_chest'?1:2,
+      facingCodes.get(facing),axis==='x'?0:axis==='z'?2:1,
+      state.type==='left'?1:state.type==='right'?2:0,
+      Number(b.autoConnect===false||!!b.manualProperties?.includes('type'))],index*9);
+  }
+  const result=runSimulationBatch('storage_groups',input,1+2*candidates.length);
+  if(!result)return null;
+  const groups=[];
+  let cursor=1;
+  for(let i=0;i<result[0];i++){
+    const size=result[cursor++],members=[];
+    for(let j=0;j<size;j++)members.push(candidates[result[cursor++]]);
+    groups.push(members);
+  }
+  return groups;
 }
 
 // Each physical block owns its contents. Joining/splitting a vault or a double
@@ -42,8 +69,10 @@ export class InventoryPreview{
     for(const [id,inventory]of this.inventories)if(!this.capacities.has(id)){
       this.recovered+=sum(inventory.values());this.inventories.delete(id);this.flows.delete(id);
     }
-    candidates.sort((a,b)=>a.y-b.y||a.x-b.x||a.z-b.z);
     const group=members=>{const ids=members.map(b=>b.id);for(const id of ids)this.groups.set(id,ids);};
+    const grouped=rustGroups(candidates,states,idOf,this.grid);
+    if(grouped){for(const members of grouped)group(members);return;}
+    candidates.sort((a,b)=>a.y-b.y||a.x-b.x||a.z-b.z);
     for(const b of candidates){
       if(this.groups.has(b.id))continue;
       const id=idOf(b),state=states.get(b.id),available=other=>other&&idOf(other)===id&&!this.groups.has(other.id);

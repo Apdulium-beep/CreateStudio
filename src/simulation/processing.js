@@ -1,16 +1,59 @@
 import {blockState} from './behavior.js';
 import {filterAccepts} from './block-controls.js';
 import {BELT_PACKET_GAP,reachesBeltPosition} from './belt-packets.js';
+import {hasSimulationKernel,runSimulationBatch} from './simulation-batch.js';
 const idOf=(b,defs)=>defs[b.key]?.id||(b.key==='press'?'create:mechanical_press':b.key==='depot'?'create:depot':b.key);
 const beltUnder=(chain,{block})=>chain?.find(b=>b.x===block.x&&b.z===block.z&&block.y-b.y===2);
 export const pressStroke=progress=>progress<=0||progress>=1?0:progress<.4?(1-Math.cos(progress/.4*Math.PI))/2:progress<.6?1:(1+Math.cos((progress-.6)/.4*Math.PI))/2;
+const MAX_RECIPE_PAIRS=131072;
+function rustRecipeIndex(recipes){
+  if(!Array.isArray(recipes)||recipes.length<16||!hasSimulationKernel('processing_recipe_index'))return null;
+  const items=[null],ids=new Map(),rows=[];
+  let pairs=0;
+  function id(item){
+    if(!ids.has(item)){ids.set(item,items.length);items.push(item);}
+    return ids.get(item);
+  }
+  for(const [index,recipe]of recipes.entries()){
+    const deploying=recipe.type==='deploying';
+    if(!deploying&&recipe.type!=='pressing')continue;
+    const held=deploying?recipe.held:[];
+    if(!Array.isArray(recipe.input)||!Array.isArray(held))return null;
+    if(deploying&&!held.length)continue;
+    pairs+=recipe.input.length*Math.max(1,held.length);
+    if(pairs>MAX_RECIPE_PAIRS)return null;
+    rows.push(index,recipe.input.length,held.length);
+    for(const item of recipe.input)rows.push(id(item));
+    for(const item of held)rows.push(id(item));
+  }
+  if(!pairs)return null;
+  const result=runSimulationBatch('processing_recipe_index',Float64Array.from(rows),1+pairs*3);
+  if(!result)return null;
+  const pressing=new Map(),deploying=new Map();
+  for(let i=1;i<=result[0]*3;i+=3){
+    const item=items[result[i]],tool=result[i+1],recipe=recipes[result[i+2]];
+    if(!tool){pressing.set(item,recipe);continue;}
+    if(!deploying.has(item))deploying.set(item,new Map());
+    deploying.get(item).set(items[tool],recipe);
+  }
+  return {pressing,deploying};
+}
 export class ProcessingPreview{
   constructor(){this.machines=new Map();this.reset();}
   reset(){for(const m of this.machines.values()){m.job=null;m.stroke=0;}this.completed=0;}
-  sync(transport,recipes=[]){this.recipes=recipes;const machines=new Map();for(const b of transport.blocks.values()){const id=idOf(b,transport.definitions),kind=/(?:mechanical_press|_press)$/.test(id)?'pressing':/(?:^|:)deployer$|_deployer$/.test(id)?'deploying':null;if(!kind)continue;const state=blockState(b,transport.definitions[b.key]);if(kind==='deploying'&&state.facing!=='down')continue;const old=this.machines.get(b.id),same=old&&['x','y','z'].every((a,i)=>old.location[i]===b[a]);machines.set(b.id,{block:b,location:[b.x,b.y,b.z],kind,stroke:same?old.stroke:0,job:same?old.job:null});}this.machines=machines;}
+  sync(transport,recipes=[]){this.recipes=recipes;this.recipeIndex=undefined;const machines=new Map();for(const b of transport.blocks.values()){const id=idOf(b,transport.definitions),kind=/(?:mechanical_press|_press)$/.test(id)?'pressing':/(?:^|:)deployer$|_deployer$/.test(id)?'deploying':null;if(!kind)continue;const state=blockState(b,transport.definitions[b.key]);if(kind==='deploying'&&state.facing!=='down')continue;const old=this.machines.get(b.id),same=old&&['x','y','z'].every((a,i)=>old.location[i]===b[a]);machines.set(b.id,{block:b,location:[b.x,b.y,b.z],kind,stroke:same?old.stroke:0,job:same?old.job:null});}this.machines=machines;}
   rpm(m,t){const info=t.network.blocks.get(m.block.id);return info?.status==='powered'?Math.abs(info.rpm):0;}
   held(m,t){const tool=m.block.settings?.processing?.heldItem;return{item:tool||null,count:t.tools.get(m.block.id)||0};}
-  recipe(m,item,t){const held=this.held(m,t);if(m.kind==='deploying'&&!filterAccepts(m.block.settings?.filter,held.item))return;return this.recipes?.find(r=>r.type===m.kind&&r.input.includes(item)&&(m.kind!=='deploying'||r.held.includes(held.item)&&held.count>0));}
+  recipe(m,item,t){
+    const held=this.held(m,t);
+    if(m.kind==='deploying'&&!filterAccepts(m.block.settings?.filter,held.item))return;
+    if(this.recipeIndex===undefined)this.recipeIndex=rustRecipeIndex(this.recipes);
+    if(this.recipeIndex){
+      if(m.kind==='deploying')return held.count>0?this.recipeIndex.deploying.get(item)?.get(held.item):undefined;
+      return this.recipeIndex.pressing.get(item);
+    }
+    return this.recipes?.find(r=>r.type===m.kind&&r.input.includes(item)&&(m.kind!=='deploying'||r.held.includes(held.item)&&held.count>0));
+  }
   hasBeltMachine(chain,old,next,sign){
     for(const machine of this.machines.values()){
       const belt=beltUnder(chain,machine);
@@ -39,7 +82,7 @@ export class ProcessingPreview{
   tick(dt,t){for(const m of this.machines.values()){
     const rpm=this.rpm(m,t);if(!m.job&&rpm){const depot=t.grid.get([m.block.x,m.block.y-2,m.block.z].join(','));if(depot&&idOf(depot,t.definitions)==='create:depot'){for(const [item,count]of t.inventories.get(depot.id)||[]){const recipe=count&&this.recipe(m,item,t);if(recipe){m.job={depot:depot.id,input:item,recipe,progress:0,emitted:false};break;}}}}
     const job=m.job;if(!job){m.stroke=0;continue;}if(job.packet&&!t.packets.includes(job.packet)&&!job.emitted||job.depot&&!t.inventories.has(job.depot)){m.job=null;m.stroke=0;continue;}if(!job.emitted&&!this.recipe(m,job.packet?.item||job.input,t)){m.job=null;m.stroke=0;continue;}if(!rpm)continue;
-    let next=Math.min(1,job.progress+dt*Math.max(.25,rpm/32));if(next>=.5&&!job.emitted){if(this.emit(m,job,t))job.emitted=true;}job.progress=next;m.stroke=pressStroke(next);if(next>=1&&job.emitted){m.job=null;m.stroke=0;}
+    const next=Math.min(1,job.progress+dt*Math.max(.25,rpm/32));if(next>=.5&&!job.emitted){if(this.emit(m,job,t))job.emitted=true;}job.progress=next;m.stroke=pressStroke(next);if(next>=1&&job.emitted){m.job=null;m.stroke=0;}
   }}
   poses(){return new Map([...this.machines].map(([id,m])=>[id,{stroke:m.stroke,kind:m.kind,working:!!m.job,waitingOutput:!!m.job&&m.job.progress>=1&&!m.job.emitted,recipe:m.job?.recipe.id}]));}
 }

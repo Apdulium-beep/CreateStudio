@@ -1,3 +1,5 @@
+import {getRustCore} from './rust-core.js';
+
 // Rates are in stress units per RPM. Supply is measured at each generator's
 // own speed, consumption at the speed after that block's gearing.
 const rates={
@@ -31,6 +33,44 @@ export function stressRules(raw){
 // Arbitrary TOML, world names and paths never enter the saved project.
 export function parseStressConfig(text){
   if(typeof text!=='string'||text.length>2*1024*1024)throw Error('Ожидается create-server.toml до 2 МБ.');
+  const core=getRustCore();
+  if(text&&typeof core?.stress_parse==='function'){
+    const result=parseStressRust(core,text);
+    if(result)return result;
+  }
+  return parseStressJs(text);
+}
+function parseStressRust(core,text){
+  const bytes=new TextEncoder().encode(text),input=core.core_alloc(bytes.length)>>>0;
+  if(!input)return null;
+  try{
+    new Uint8Array(core.memory.buffer,input,bytes.length).set(bytes);
+    const packed=core.stress_parse(input,bytes.length);
+    if(!packed)return null;
+    const output=Number(packed&0xFFFFFFFFn),length=Number(packed>>32n);
+    try{
+      const values=new Float64Array(core.memory.buffer,output,length/8);
+      if(values[0]===1)throw Error('Повреждены параметры нагрузки в проекте.');
+      if(values[0]===2)throw Error('В файле нет параметров нагрузки Create. Нужен create-server.toml.');
+      if(values[0]>=3)throw Error('Проверь значение нагрузки в строке '+(values[0]-2)+'.');
+      const result={impact:{},capacity:{}},decoder=new TextDecoder();
+      if(values[1])result.disabled=values[1]===2;
+      for(let i=2;i<values.length;i+=4){
+        const key=decoder.decode(bytes.subarray(values[i+1],values[i+1]+values[i+2]));
+        result[values[i]===0?'impact':'capacity'][key]=values[i+3];
+      }
+      return stressRules(result);
+    }finally{
+      core.core_dealloc(output,length);
+    }
+  }catch(error){
+    if(error instanceof WebAssembly.RuntimeError)return null;
+    throw error;
+  }finally{
+    core.core_dealloc(input,bytes.length);
+  }
+}
+function parseStressJs(text){
   const result={impact:{},capacity:{}};
   let section='';
   for(const [index,line]of text.split(/\r?\n/).entries()){

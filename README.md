@@ -10,14 +10,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Apdulium-beep/CreateStudio/releases/tag/v1.3.0-beta"><img src="https://img.shields.io/badge/version-1.3.0%20Beta-d6b17a?style=flat-square&amp;labelColor=29292b" alt="Create Studio 1.3.0 Beta"></a>
+  <a href="https://github.com/Apdulium-beep/CreateStudio/releases/tag/v1.4.0-beta"><img src="https://img.shields.io/badge/version-1.4.0%20Beta-d6b17a?style=flat-square&amp;labelColor=29292b" alt="Create Studio 1.4.0 Beta"></a>
   <img src="https://img.shields.io/badge/Windows-x64-d6b17a?style=flat-square&amp;labelColor=29292b" alt="Windows x64">
   <img src="https://img.shields.io/badge/Minecraft-1.20.1%20%7C%201.21.1-b0bca1?style=flat-square&amp;labelColor=29292b" alt="Профили Minecraft 1.20.1 и 1.21.1">
   <img src="https://img.shields.io/badge/status-Beta-c4a283?style=flat-square&amp;labelColor=29292b" alt="Бета-версия">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Apdulium-beep/CreateStudio/releases/download/v1.3.0-beta/CreateStudio-1.3.0-beta-Windows-x64.zip"><img src="docs/download.svg" alt="Скачать Create Studio 1.3.0 Beta для Windows x64 — ZIP" width="310"></a>
+  <a href="https://github.com/Apdulium-beep/CreateStudio/releases/download/v1.4.0-beta/CreateStudio-1.4.0-beta-Windows-x64.zip"><img src="docs/download.svg" alt="Скачать Create Studio 1.4.0 Beta для Windows x64 — ZIP" width="310"></a>
 </p>
 
 <p align="center">
@@ -35,9 +35,9 @@
 
 ## Собери идею до запуска Minecraft
 
-В **Create Studio 1.3.0 Beta** можно спроектировать механизм и производственную линию до запуска Minecraft. Собери 3D-модель, проверь передачу вращения и движение предметов, рассчитай маршрут по рецептам и сохрани результат в проекте.
+В **Create Studio 1.4.0 Beta** можно спроектировать механизм и производственную линию до запуска Minecraft. Собери 3D-модель, проверь передачу вращения и движение предметов, рассчитай маршрут по рецептам и сохрани результат в проекте.
 
-Чтение и запись схематики Java NBT теперь выполняются на Rust с сохранением поддерживаемых настроек модели.
+На Rust перенесены индексация крупных JAR-архивов и разбор OBJ-моделей.
 
 ![Стартовый экран Create Studio](docs/screenshots/start.png)
 
@@ -82,7 +82,7 @@
 
 ### 1. Открой мастерскую
 
-Скачай [Windows ZIP](https://github.com/Apdulium-beep/CreateStudio/releases/download/v1.3.0-beta/CreateStudio-1.3.0-beta-Windows-x64.zip), распакуй **весь архив** и запусти **Create Studio.exe**. Устанавливать Node.js или Java для запуска приложения не нужно.
+Скачай [Windows ZIP](https://github.com/Apdulium-beep/CreateStudio/releases/download/v1.4.0-beta/CreateStudio-1.4.0-beta-Windows-x64.zip), распакуй **весь архив** и запусти **Create Studio.exe**. Устанавливать Node.js или Java для запуска приложения не нужно.
 
 Попробуй **+ 8 слитков** над сценой. Когда пресс закончит работу, щёлкни правой кнопкой по выходному сундуку. Внутри окажутся восемь листов. Для демонстрации доступны собственные упрощённые модели и учебные рецепты.
 

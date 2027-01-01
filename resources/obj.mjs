@@ -1,4 +1,16 @@
-export function parseOBJ(text,materialTextures={},fallback,flipV=false){
+import {getResourceCore} from './rust-core.mjs';
+
+const minWasmObjLength = 2048;
+
+export function parseOBJ(input,materialTextures={},fallback,flipV=false){
+  if(input.length>=minWasmObjLength){
+    const meshes=getResourceCore()?.parseObj(input,materialTextures,fallback,flipV);
+    if(meshes)return meshes;
+  }
+  return parseOBJJs(Buffer.isBuffer(input)?input.toString('utf8'):input,materialTextures,fallback,flipV);
+}
+
+function parseOBJJs(text,materialTextures,fallback,flipV){
   const positions=[],uvs=[],normals=[],batches=new Map();let material='';
   const index=(value,array)=>{const n=Number(value);return n<0?array.length+n:n-1;};
   for(const raw of text.split(/\r?\n/)){const [type,...args]=raw.trim().split(/\s+/);if(type==='v')positions.push(args.slice(0,3).map(Number));else if(type==='vt')uvs.push(args.slice(0,2).map(Number));else if(type==='vn')normals.push(args.slice(0,3).map(Number));else if(type==='usemtl')material=args.join(' ');else if(type==='f'){

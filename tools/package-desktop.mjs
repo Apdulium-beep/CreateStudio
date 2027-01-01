@@ -12,7 +12,9 @@ const current = path.join(dist, 'current');
 const appDirectory = 'Create Studio-win32-x64';
 const executable = path.join(appDirectory, 'Create Studio.exe');
 const appArchive = path.join(appDirectory, 'resources', 'app.asar');
-const wasmArtifact = path.join(root, '.build', 'rust-core', 'wasm32-unknown-unknown', 'release', 'create_studio_core.wasm');
+const wasmDirectory = path.join(root, '.build', 'rust-core', 'wasm32-unknown-unknown', 'release');
+const wasmArtifact = path.join(wasmDirectory, 'create_studio_core.wasm');
+const resourceWasmName = 'create_studio_resources.wasm';
 
 const files = [
   'index.html',
@@ -53,6 +55,12 @@ async function verifyEmbeddedWasm(directory) {
   const bundle = extractFile(path.join(directory, appArchive), 'renderer.bundle.js').toString('utf8');
   if (!bundle.includes(wasm.toString('base64'))) {
     throw new Error('The prepared renderer does not embed the current Rust/Wasm artifact; refusing to publish a JS-only or stale package');
+  }
+
+  const resourceWasm = await fs.readFile(path.join(wasmDirectory, resourceWasmName));
+  const workerWasm = await fs.readFile(path.join(directory, appDirectory, 'resources', 'resources', resourceWasmName));
+  if (!resourceWasm.length || !workerWasm.equals(resourceWasm)) {
+    throw new Error('The resource worker does not have the current Rust/Wasm artifact');
   }
 }
 
@@ -112,12 +120,15 @@ await fs.mkdir(dist, { recursive: true });
 const work = await fs.mkdtemp(path.join(dist, '.package-'));
 try {
   const stage = path.join(work, 'stage');
+  const resourceStage = path.join(work, 'resources');
   const output = path.join(work, 'output');
   for (const name of files) {
     const destination = path.join(stage, name);
     await fs.mkdir(path.dirname(destination), { recursive: true });
     await fs.copyFile(path.join(root, name), destination);
   }
+  await fs.cp(path.join(root, 'resources'), resourceStage, { recursive: true });
+  await fs.copyFile(path.join(wasmDirectory, resourceWasmName), path.join(resourceStage, resourceWasmName));
   await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify({
     name: 'create-studio',
     productName: 'Create Studio',
@@ -138,7 +149,7 @@ try {
     electronVersion,
     electronZipDir: process.env.CREATE_STUDIO_ELECTRON_ZIP_DIR || undefined,
     icon: path.join(root, 'assets/app-icon.ico'),
-    extraResource: [path.join(root, 'resources')],
+    extraResource: [resourceStage],
     asar: true,
     prune: false,
     win32metadata: {

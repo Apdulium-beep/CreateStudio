@@ -1,5 +1,15 @@
 import fs from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
+import {getResourceCore} from './rust-core.mjs';
+
+// Smaller directories already fit the inexpensive JS scan.
+const minWasmDirectoryEntries = 4096;
+
+function resourceKind(name) {
+  if (/^assets\/[a-z0-9_.-]+\/(blockstates|models|textures|lang)\/.+\.(json|png|obj|mtl|mcmeta)$/.test(name)) return 'asset';
+  if (/^data\/[a-z0-9_.-]+\/(?:tags\/(?:blocks?|items?|fluids?)|recipes?|loot_tables?\/entities)\/.+\.json$/.test(name)) return 'data';
+  return null;
+}
 
 // Random access: keep only the directory in memory, never execute JAR contents.
 export class ResourceArchive {
@@ -13,7 +23,13 @@ export class ResourceArchive {
       const count=tail.readUInt16LE(end+10),directorySize=tail.readUInt32LE(end+12),directoryOffset=tail.readUInt32LE(end+16);
       if(count===65535||directoryOffset===0xffffffff)throw Error('Архив ZIP64 пока не поддерживается');
       if(directorySize>64*1024*1024||directoryOffset+directorySize>this.size)throw Error('Повреждена директория JAR');
-      const directory=Buffer.alloc(directorySize);fs.readSync(fd,directory,0,directorySize,directoryOffset);let at=0;
+      const readDirectory=buffer=>fs.readSync(fd,buffer,0,directorySize,directoryOffset);
+      const index=count>=minWasmDirectoryEntries
+        ?getResourceCore()?.readZipEntries(directorySize,count,readDirectory,resourceKind)
+        :null;
+      if(index){this.entries=index.entries;this.indexed=index.indexed;return;}
+      const directory=Buffer.alloc(directorySize);readDirectory(directory);
+      let at=0;
       for(let i=0;i<count;i++){
         if(at+46>directory.length||directory.readUInt32LE(at)!==0x02014b50)throw Error('Повреждена запись JAR');
         const n=directory.readUInt16LE(at+28),extra=directory.readUInt16LE(at+30),comment=directory.readUInt16LE(at+32);if(at+46+n+extra+comment>directory.length)throw Error('Повреждён путь JAR');
@@ -22,6 +38,16 @@ export class ResourceArchive {
         at+=46+n+extra+comment;
       }
     }finally{fs.closeSync(fd);}
+  }
+  *resourceNames(dataOnly=false){
+    if(this.indexed){
+      for(const name of this.indexed)if(!dataOnly||name.startsWith('data/'))yield name;
+      return;
+    }
+    for(const name of this.entries.keys()){
+      const kind=resourceKind(name);
+      if(kind&&(!dataOnly||kind==='data'))yield name;
+    }
   }
   read(name,maxSize=32*1024*1024){
     const e=this.entries.get(name);if(!e)return null;if(e.flags&1)throw Error('Зашифрованные записи не читаются');

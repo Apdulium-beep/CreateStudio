@@ -22,7 +22,7 @@ export class BlockLibrary{
       try{meta=archive.json('fabric.mod.json');}catch{}
       if(meta)this.mods.set(meta.id,{id:meta.id,name:typeof meta.name==='string'?meta.name:meta.id,version:String(meta.version||''),file:path.basename(file)});
       else for(const entry of ['META-INF/neoforge.mods.toml','META-INF/mods.toml']){const raw=archive.read(entry,1024*1024);if(!raw)continue;const text=raw.toString('utf8');for(const section of text.split(/\[\[mods\]\]/).slice(1)){const id=section.match(/modId\s*=\s*["']([^"']+)["']/)?.[1];if(id)this.mods.set(id,{id,name:section.match(/displayName\s*=\s*["']([^"']+)["']/)?.[1]||id,version:section.match(/version\s*=\s*["']([^"']+)["']/)?.[1]||'',file:path.basename(file)});}break;}
-      for(const name of archive.entries.keys())if(!dataOnly&&/^assets\/[a-z0-9_.-]+\/(blockstates|models|textures|lang)\/.+\.(json|png|obj|mtl|mcmeta)$/.test(name)||/^data\/[a-z0-9_.-]+\/(?:tags\/(?:blocks?|items?|fluids?)|recipes?|loot_tables?\/entities)\/.+\.json$/.test(name))this.index.set(name,archive);
+      for(const name of archive.resourceNames(dataOnly))this.index.set(name,archive);
     }catch(error){this.errors.push({file:path.basename(file),message:error.message});}});
     progress({phase:'catalog'});
     // Translations are tiny and merge in the same order as resource packs.
@@ -107,7 +107,7 @@ export class BlockLibrary{
       const objId=safeId(model.model),[ns,name]=objId.split(':'),objPath=`assets/${ns}/${name}`,bytes=this.read(objPath);if(!bytes)throw Error('Не найден OBJ '+objId);
       const mtlName=model.mtl_override?(()=>{const[n,p]=safeId(model.mtl_override).split(':');return `assets/${n}/${p}`;})():objPath.replace(/\.obj$/,'.mtl');const mtl=this.read(mtlName),mapping=mtl?parseMTL(mtl.toString('utf8')):{};
       for(const key of Object.keys(mapping)){let value=mapping[key];if(value.startsWith('#'))value=this.resolveTexture(value,model);else value=resourceId(value.replace(/^textures\//,'').replace(/\.png$/,''));mapping[key]=value;textures[value]=this.textureInfo(value);}
-      const fallback=model.textures.particle?this.resolveTexture('#particle',model):Object.values(mapping)[0];if(fallback)textures[fallback]=this.textureInfo(fallback);output.meshes=parseOBJ(bytes.toString('utf8'),mapping,fallback,!!model.flip_v);
+      const fallback=model.textures.particle?this.resolveTexture('#particle',model):Object.values(mapping)[0];if(fallback)textures[fallback]=this.textureInfo(fallback);output.meshes=parseOBJ(bytes,mapping,fallback,!!model.flip_v);
     }else if(loader&&!/:(elements|empty)$/.test(loader))warnings.push('Нестандартный загрузчик: '+loader);
     if(model.builtin)warnings.push('Модель создаётся игровым рендерером: '+model.builtin);
     if(model.transform)warnings.push('Дополнительное преобразование модели требует адаптера');

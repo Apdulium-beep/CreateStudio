@@ -14,7 +14,9 @@ const chest=id=>id==='minecraft:chest'||id==='minecraft:trapped_chest';
 const location=({x,y,z})=>x+','+y+','+z;
 const sum=values=>Array.from(values).reduce((a,b)=>a+b,0);
 function space(inventory,slots,item){
-  const used=sum([...inventory.values()].map(n=>Math.ceil(n/64))),rest=(inventory.get(item)||0)%64;
+  let used=0;
+  for(const count of inventory.values())used+=Math.ceil(count/64);
+  const rest=(inventory.get(item)||0)%64;
   return Math.max(0,(slots-used)*64+(rest?64-rest:0));
 }
 
@@ -108,7 +110,9 @@ export class InventoryPreview{
     return Array.from(combined,([item,count])=>({item,count}));
   }
   room(id,item){
-    return sum(this.members(id).map(n=>space(this.inventories.get(n),this.capacities.get(n),item)));
+    let total=0;
+    for(const n of this.members(id))total+=space(this.inventories.get(n),this.capacities.get(n),item);
+    return total;
   }
   recordFlow(id,field,amount,item){
     const flow=this.flows.get(id)||{received:0,sent:0,placed:0,taken:0};
@@ -117,7 +121,12 @@ export class InventoryPreview{
   deposit(id,item,count,field='received'){
     if(!Number.isInteger(count)||count<=0)return 0;
     let rest=count;
-    const ids=[...this.members(id)].sort((a,b)=>Number(this.inventories.get(b).has(item))-Number(this.inventories.get(a).has(item)));
+    let ids=this.members(id);
+    if(ids.length>1){
+      const withItem=[],withoutItem=[];
+      for(const n of ids)(this.inventories.get(n).has(item)?withItem:withoutItem).push(n);
+      ids=withItem.concat(withoutItem);
+    }
     for(const n of ids){
       const inventory=this.inventories.get(n),amount=Math.min(rest,space(inventory,this.capacities.get(n),item));
       if(!amount)continue;

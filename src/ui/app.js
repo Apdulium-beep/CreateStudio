@@ -711,7 +711,7 @@ $('#settings').onclick=()=>{
     <label class="addon-option"><span>Строительная сетка</span><input type="checkbox" class="switch" id="settings-grid" ${gridVisible?'checked':''}></label>
     <label class="addon-option"><span>Светлый фон сцены</span><input type="checkbox" class="switch" id="settings-light" ${$('#viewport').classList.contains('daylight')?'checked':''}></label>
     <p class="modal-description">Эти настройки и скорость предпросмотра сохраняются для всех проектов. Положение камеры и скрытые слои запоминаются для каждой конструкции отдельно.</p>`);
-  $('#settings-app-version').textContent=window.studioDesktop?.version||'1.7.0-beta';
+  $('#settings-app-version').textContent=window.studioDesktop?.version||'1.8.0-beta';
   $('#settings-outline').onchange=e=>setOutline(e.target.checked);$('#settings-grid').onchange=e=>setGrid(e.target.checked);$('#settings-light').onchange=e=>setDaylight(e.target.checked);
 };
 $$('[data-panel]').forEach(button=>button.onclick=()=>{

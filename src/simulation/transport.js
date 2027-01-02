@@ -3,11 +3,50 @@ import {ProcessingPreview} from './processing.js';
 import {filterAccepts,normalizeFilter,validItemId} from './block-controls.js';
 import {syncLogistics,tickTransfers,detectorState,tunnelGate,tickSaws,feedSaw,fromStore,extract} from './logistics.js';
 import {InventoryPreview,inventorySlots} from './storage.js';
-import {beltTravelSpeed,beltTravelLimit,moveUninterruptedBelt,moveBeltPacket,reachesBeltPosition,touchingBeltPacket,
-  overlapsBeltPacket,stationaryBeltPacket,interpolateBeltPacket} from './belt-packets.js';
+import {beltTravelSpeed,beltTravelLimit,moveUninterruptedBelt,moveGatedBelt,moveBeltPacket,reachesBeltPosition,reachesAnyBeltPosition,
+  heldBeltPackets,touchingBeltPacket,overlapsBeltPacket,stationaryBeltPacket,interpolateBeltPacket} from './belt-packets.js';
 const directions={north:[0,0,-1],south:[0,0,1],east:[1,0,0],west:[-1,0,0]},key=b=>`${b.x},${b.y},${b.z}`;
 const legacy={belt:'create:belt',chest:'minecraft:chest',depot:'create:depot',funnel:'create:andesite_funnel'};
 const idOf=(b,defs)=>defs[b.key]?.id||legacy[b.key]||b.key;
+
+function beltDevices(t){
+  const devices=new Map();
+  if(!t.funnels.length&&!t.tunnels.size&&!t.saws.size&&!t.processing.machines.size)return devices;
+  const funnels=new Map(),machines=new Map();
+  for(const f of t.funnels){
+    const id=f.belt.settings.belt.chain;
+    if(!funnels.has(id))funnels.set(id,[]);
+    funnels.get(id).push(f);
+  }
+  for(const machine of t.processing.machines.values()){
+    const {x,y,z}=machine.block,position=key({x,y:y-2,z});
+    if(!machines.has(position))machines.set(position,[]);
+    machines.get(position).push(machine);
+  }
+  for(const [id,chain]of t.chains){
+    if(!t.carryingChains.has(id))continue;
+    const chainFunnels=funnels.get(id)??[],chainMachines=new Set();
+    const positions=new Set(chainFunnels.map(f=>f.belt.settings.belt.index));
+    if(machines.size||t.tunnels.size)for(const belt of chain){
+      const attached=machines.get(key(belt));
+      if(attached)for(const machine of attached)chainMachines.add(machine);
+      if(attached||t.tunnels.has(belt.id))positions.add(belt.settings.belt.index);
+    }
+    let sawForward=false,sawReverse=false;
+    if(t.saws.size){
+      const first=chain[0],last=chain.at(-1),dx=Math.sign(last.x-first.x),dz=Math.sign(last.z-first.z);
+      sawForward=t.saws.has(t.grid.get(key({x:last.x+dx,y:last.y,z:last.z+dz}))?.id);
+      sawReverse=t.saws.has(t.grid.get(key({x:first.x-dx,y:first.y,z:first.z-dz}))?.id);
+    }
+    if(positions.size||sawForward||sawReverse){
+      const indices=[...positions].sort((a,b)=>a-b);
+      devices.set(id,{hasGates:positions.size>0,funnels:chainFunnels,machines:chainMachines,sawForward,sawReverse,
+        positions:indices.every(i=>Number.isInteger(i)&&i>=0&&i<=0xffffffff)?indices:null});
+    }
+  }
+  return devices;
+}
+
 export function beltVelocity(block,definition,rpm){const s=blockState(block,definition),f=s.facing||'east';return beltTravelSpeed(rpm,({east:-1,west:1,north:-1,south:1}[f]||1));}
 export function canCarry(block,definition){return ['horizontal','upward','downward'].includes(blockState(block,definition).slope||'horizontal');}
 export class TransportPreview extends InventoryPreview{
@@ -24,6 +63,7 @@ export class TransportPreview extends InventoryPreview{
     this.packets=this.packets.filter(p=>{const chain=this.chains.get(p.chain),ok=this.carryingChains.has(p.chain)&&chain.length===p.length&&chain.every((b,i)=>b.id===p.members[i]);if(!ok)this.recovered+=p.count;return ok;});
     for(const b of blocks){if(!/^create:(?:brass|andesite)_belt_funnel$/.test(idOf(b,definitions)))continue;const state=blockState(b,definitions[b.key]),d=directions[state.facing],belt=this.grid.get(key({...b,y:b.y-1}));if(!d||!belt?.settings?.belt||!canCarry(belt,definitions[belt.key]))continue;const storage=this.grid.get(key({x:b.x-d[0],y:b.y,z:b.z-d[2]}));let filter;try{filter=normalizeFilter(b.settings?.filter);}catch{filter=normalizeFilter(null);}this.funnels.push({block:b,belt,storage:storage&&(this.inventories.has(storage.id)||this.sources.has(storage.id))?storage:null,state,filter});}
     for(const b of blocks){const held=b.settings?.processing?.heldItem;if(held&&this.toolSignatures?.get(b.id)!==held+'|'+(b.settings.processing.heldCount||1))this.tools.set(b.id,b.settings.processing.heldCount||1);}this.toolSignatures=new Map(blocks.filter(b=>b.settings?.processing?.heldItem).map(b=>[b.id,b.settings.processing.heldItem+'|'+(b.settings.processing.heldCount||1)]));this.processing.sync(this,recipes);
+    this.beltDevices=beltDevices(this);
     this.revision++;
   }
   chainSpeed(chain){if(!chain?.length)return 0;const b=chain[0],info=this.network.blocks.get(b.id);return info?.status==='powered'?beltVelocity(b,this.definitions[b.key],info.rpm):0;}
@@ -66,54 +106,78 @@ export class TransportPreview extends InventoryPreview{
     return received;
   }
   advance(seconds){if(!Number.isFinite(seconds)||seconds<=0)return;this.accumulator+=Math.min(seconds,.5);while(this.accumulator>=.05-1e-10){this.tick(.05);this.accumulator=Math.max(0,this.accumulator-.05);}}
+  stepBeltDevices(sorted,packetIndex,chain,chainId,sign,limit,funnels,next){
+    const p=sorted[packetIndex],old=p.position;
+    const gate=this.processing.gate(p,old,next,chainId,sign,this);
+    next=gate.position;p.status=gate.held?'processing':stationaryBeltPacket(old,next)?'queued':'moving';
+    const stopped=gate.held?null:tunnelGate(this,p,chain,old,next,sign);
+    if(stopped!=null){next=stopped;p.status='filtered';}
+    if(!gate.held&&stopped==null)for(const f of funnels){
+      const index=f.belt.settings.belt.index;
+      if(this.funnelMode(f)!=='pull'||!reachesBeltPosition(index,old,next,sign)||!filterAccepts(f.filter,p.item))continue;
+      next=index;
+      if(!f.storage){p.status='no-storage';break;}
+      const wanted=f.filter.mode==='any'?p.count:f.filter.count;
+      let received;
+      if(f.filter.mode==='exactly'){
+        received=this.receiveExact(f,sorted,packetIndex,chain,sign);
+        p.status=received?'waiting':'waiting-count';
+      }else{
+        received=this.deposit(f.storage.id,p.item,Math.min(p.count,wanted));
+        p.count-=received;p.status=received?'waiting':'full';
+      }
+      this.collected+=received;
+      break;
+    }
+    if(p.count&&this.saws.size&&!gate.held&&stopped==null&&Math.abs(next-limit)<.001&&feedSaw(this,p,chain,sign))p.status='waiting';
+    p.position=next;
+  }
   tick(dt){
     for(const p of this.packets)p.previous=p.position;
     this.processing.tick(dt,this);
     for(const [id,t]of this.cooldowns)this.cooldowns.set(id,Math.max(0,t-dt));
     tickTransfers(this);tickSaws(this,dt);
+    const queues=this.chains.size>3&&this.packets.length>12?new Map():null;
+    let grouped=0;
     for(const [chainId,chain]of this.chains){
       if(!this.carryingChains.has(chainId))continue;
-      const sorted=this.packets.filter(p=>p.chain===chainId);
-      if(!sorted.length)continue;
+      // Tunnel transfers append packets while belts are visited in chain order.
+      if(queues)for(;grouped<this.packets.length;grouped++){
+        const p=this.packets[grouped],queue=queues.get(p.chain);
+        if(queue)queue.push(p);else queues.set(p.chain,[p]);
+      }
+      const sorted=queues?queues.get(chainId):this.packets.filter(p=>p.chain===chainId);
+      if(!sorted?.length)continue;
       const speed=this.chainSpeed(chain),sign=Math.sign(speed);
       if(!sign){for(const p of sorted)p.status='stopped';continue;}
-      const limit=beltTravelLimit(chain.length,sign),step=speed*dt;
-      const uninterrupted=!this.funnels.length&&!this.tunnels.size&&!this.saws.size&&!this.processing.machines.size;
+      const limit=beltTravelLimit(chain.length,sign),step=speed*dt,devices=this.beltDevices.get(chainId);
+      const saw=sign>0?devices?.sawForward:devices?.sawReverse;
+      const uninterrupted=!devices?.hasGates&&!saw;
       if(uninterrupted&&moveUninterruptedBelt(sorted,step,limit,sign))continue;
+      if(!uninterrupted&&moveGatedBelt(sorted,devices,step,limit,sign,!!saw,
+        (packets,i,next)=>this.stepBeltDevices(packets,i,chain,chainId,sign,limit,devices.funnels,next)))continue;
       if(sorted.length>1)sorted.sort((a,b)=>sign*(b.position-a.position));
       let ahead=null;
-      for(const [packetIndex,p]of sorted.entries()){
-        if(!p.count)continue;
-        const old=p.position;
-        let next=moveBeltPacket(old,step,limit,sign,ahead?.position);
-        if(uninterrupted){
+      if(uninterrupted){
+        for(const p of sorted){
+          if(!p.count)continue;
+          const old=p.position,next=moveBeltPacket(old,step,limit,sign,ahead?.position);
           p.status=stationaryBeltPacket(old,next)?'queued':'moving';
-          p.position=next;ahead=p;continue;
+          p.position=next;ahead=p;
         }
-        const gate=this.processing.gate(p,old,next,chainId,sign,this);
-        next=gate.position;p.status=gate.held?'processing':stationaryBeltPacket(old,next)?'queued':'moving';
-        const stopped=gate.held?null:tunnelGate(this,p,chain,old,next,sign);
-        if(stopped!=null){next=stopped;p.status='filtered';}
-        for(const f of gate.held||stopped!=null?[]:this.funnels){
-          const index=f.belt.settings.belt.index;
-          if(f.belt.settings.belt.chain!==chainId||this.funnelMode(f)!=='pull'||
-            !reachesBeltPosition(index,old,next,sign)||!filterAccepts(f.filter,p.item))continue;
-          next=index;
-          if(!f.storage){p.status='no-storage';break;}
-          const wanted=f.filter.mode==='any'?p.count:f.filter.count;
-          let received;
-          if(f.filter.mode==='exactly'){
-            received=this.receiveExact(f,sorted,packetIndex,chain,sign);
-            p.status=received?'waiting':'waiting-count';
-          }else{
-            received=this.deposit(f.storage.id,p.item,Math.min(p.count,wanted));
-            p.count-=received;p.status=received?'waiting':'full';
-          }
-          this.collected+=received;
-          break;
-        }
-        if(p.count&&this.saws.size&&!gate.held&&stopped==null&&Math.abs(next-limit)<.001&&feedSaw(this,p,chain,sign))p.status='waiting';
-        p.position=next;
+        continue;
+      }
+      // Dense lines stay in JS and still skip device scans for clear stretches.
+      const gateIndices=devices.positions?.length>=6?devices.positions:null;
+      const held=gateIndices?heldBeltPackets(devices.machines):null;
+      for(let packetIndex=0;packetIndex<sorted.length;packetIndex++){
+        const p=sorted[packetIndex];
+        if(!p.count)continue;
+        const old=p.position,next=moveBeltPacket(old,step,limit,sign,ahead?.position);
+        if(gateIndices&&!held?.has(p)&&!(saw&&Math.abs(next-limit)<.001)&&!reachesAnyBeltPosition(gateIndices,old,next,sign)){
+          p.status=stationaryBeltPacket(old,next)?'queued':'moving';
+          p.position=next;
+        }else this.stepBeltDevices(sorted,packetIndex,chain,chainId,sign,limit,devices.funnels,next);
         if(p.count)ahead=p;
       }
     }

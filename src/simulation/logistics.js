@@ -171,23 +171,24 @@ export {fromStore,extract};
 
 // The upward saw has a work surface of its own. It receives stacks at the
 // end of a belt, from above or by hand, and feeds the next block along its axis.
-function sawMotion(t,saw){
-  const info=t.network.blocks.get(saw.block.id),rpm=info?.status==='powered'?info.rpm:0;
-  const direction=saw.travel.map(v=>v*Math.sign(rpm));return {direction,rpm};
-}
+function sawSpeed(t,saw){const info=t.network.blocks.get(saw.block.id);return info?.status==='powered'?info.rpm:0;}
+const sawDirection=(saw,rpm)=>saw.travel.map(v=>v*Math.sign(rpm));
 export function feedSaw(t,p,chain,sign){
+  const inlets=t.processing?.machineLayout?.inlets.get(chain),linked=inlets?.[sign>0?1:0];
+  if(inlets&&!linked)return false;
   const b=sign>0?chain.at(-1):chain[0];
   const step=[Math.sign(chain.at(-1).x-chain[0].x)*sign,0,Math.sign(chain.at(-1).z-chain[0].z)*sign];
-  const saw=t.saws.get(at(t,b,step)?.id);if(!saw)return false;
-  const {direction,rpm}=sawMotion(t,saw);
-  if(!rpm||!direction.every((v,i)=>v===step[i]))return true;
+  const saw=linked??t.saws.get(at(t,b,step)?.id);if(!saw)return false;
+  const rpm=sawSpeed(t,saw);
+  if(!rpm||!sawDirection(saw,rpm).every((v,i)=>v===step[i]))return true;
   const n=send(t,saw.block,p.item,p.count,true);p.count-=n;return true;
 }
 export function tickSaws(t,dt){
   for(const saw of t.saws.values()){
-    const {block,ready}=saw,id=block.id,{direction,rpm}=sawMotion(t,saw);
+    const {block,ready}=saw,id=block.id,rpm=sawSpeed(t,saw);
     if(!rpm)continue;
-    const dest=at(t,block,direction),inventory=t.inventories.get(id);
+    const outputs=t.processing?.machineLayout?.outputs.get(id);
+    const dest=outputs?outputs[rpm>0?1:0]:at(t,block,sawDirection(saw,rpm)),inventory=t.inventories.get(id);
     for(const [item,amount]of ready){
       const available=Math.min(amount,inventory.get(item)||0);
       if(!available){ready.delete(item);continue;}

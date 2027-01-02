@@ -12,13 +12,13 @@ const idOf=(b,defs)=>defs[b.key]?.id||legacy[b.key]||b.key;
 function beltDevices(t){
   const devices=new Map();
   if(!t.funnels.length&&!t.tunnels.size&&!t.saws.size&&!t.processing.machines.size)return devices;
-  const funnels=new Map(),machines=new Map();
+  const layout=t.processing.machineLayout,funnels=new Map(),machines=new Map();
   for(const f of t.funnels){
     const id=f.belt.settings.belt.chain;
     if(!funnels.has(id))funnels.set(id,[]);
     funnels.get(id).push(f);
   }
-  for(const machine of t.processing.machines.values()){
+  if(!layout)for(const machine of t.processing.machines.values()){
     const {x,y,z}=machine.block,position=key({x,y:y-2,z});
     if(!machines.has(position))machines.set(position,[]);
     machines.get(position).push(machine);
@@ -27,13 +27,20 @@ function beltDevices(t){
     if(!t.carryingChains.has(id))continue;
     const chainFunnels=funnels.get(id)??[],chainMachines=new Set();
     const positions=new Set(chainFunnels.map(f=>f.belt.settings.belt.index));
+    if(layout)for(const {machine,index} of layout.gates.get(chain)){
+      chainMachines.add(machine);
+      positions.add(index);
+    }
     if(machines.size||t.tunnels.size)for(const belt of chain){
       const attached=machines.get(key(belt));
       if(attached)for(const machine of attached)chainMachines.add(machine);
       if(attached||t.tunnels.has(belt.id))positions.add(belt.settings.belt.index);
     }
     let sawForward=false,sawReverse=false;
-    if(t.saws.size){
+    if(layout){
+      const [reverse,forward]=layout.inlets.get(chain);
+      sawForward=!!forward;sawReverse=!!reverse;
+    }else if(t.saws.size){
       const first=chain[0],last=chain.at(-1),dx=Math.sign(last.x-first.x),dz=Math.sign(last.z-first.z);
       sawForward=t.saws.has(t.grid.get(key({x:last.x+dx,y:last.y,z:last.z+dz}))?.id);
       sawReverse=t.saws.has(t.grid.get(key({x:first.x-dx,y:first.y,z:first.z-dz}))?.id);
@@ -63,7 +70,7 @@ export class TransportPreview extends InventoryPreview{
     this.packets=this.packets.filter(p=>{const chain=this.chains.get(p.chain),ok=this.carryingChains.has(p.chain)&&chain.length===p.length&&chain.every((b,i)=>b.id===p.members[i]);if(!ok)this.recovered+=p.count;return ok;});
     for(const b of blocks){if(!/^create:(?:brass|andesite)_belt_funnel$/.test(idOf(b,definitions)))continue;const state=blockState(b,definitions[b.key]),d=directions[state.facing],belt=this.grid.get(key({...b,y:b.y-1}));if(!d||!belt?.settings?.belt||!canCarry(belt,definitions[belt.key]))continue;const storage=this.grid.get(key({x:b.x-d[0],y:b.y,z:b.z-d[2]}));let filter;try{filter=normalizeFilter(b.settings?.filter);}catch{filter=normalizeFilter(null);}this.funnels.push({block:b,belt,storage:storage&&(this.inventories.has(storage.id)||this.sources.has(storage.id))?storage:null,state,filter});}
     for(const b of blocks){const held=b.settings?.processing?.heldItem;if(held&&this.toolSignatures?.get(b.id)!==held+'|'+(b.settings.processing.heldCount||1))this.tools.set(b.id,b.settings.processing.heldCount||1);}this.toolSignatures=new Map(blocks.filter(b=>b.settings?.processing?.heldItem).map(b=>[b.id,b.settings.processing.heldItem+'|'+(b.settings.processing.heldCount||1)]));this.processing.sync(this,recipes);
-    this.beltDevices=beltDevices(this);
+    this.beltDevices=null;
     this.revision++;
   }
   chainSpeed(chain){if(!chain?.length)return 0;const b=chain[0],info=this.network.blocks.get(b.id);return info?.status==='powered'?beltVelocity(b,this.definitions[b.key],info.rpm):0;}
@@ -135,6 +142,7 @@ export class TransportPreview extends InventoryPreview{
   tick(dt){
     for(const p of this.packets)p.previous=p.position;
     this.processing.tick(dt,this);
+    this.beltDevices??=beltDevices(this);
     for(const [id,t]of this.cooldowns)this.cooldowns.set(id,Math.max(0,t-dt));
     tickTransfers(this);tickSaws(this,dt);
     const queues=this.chains.size>3&&this.packets.length>12?new Map():null;

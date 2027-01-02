@@ -6,6 +6,8 @@ mod planning;
 #[cfg(target_arch = "wasm32")]
 mod logistics;
 #[cfg(target_arch = "wasm32")]
+mod machines;
+#[cfg(target_arch = "wasm32")]
 mod processing;
 #[cfg(target_arch = "wasm32")]
 mod storage;
